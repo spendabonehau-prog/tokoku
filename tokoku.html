@@ -1026,6 +1026,50 @@
 
         const docHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${esc(safeTitle)}</title><style>html,body{margin:0;padding:0;background:#fff;color:#0f172a;}@media print{html,body{margin:0;padding:0;}}${styles}</style></head><body>${htmlContent}</body></html>`;
 
+        const ua = navigator.userAgent || '';
+        const isAndroidWebView = /Android/i.test(ua) && (/\bwv\b/i.test(ua) || /Version\/\d+\.\d+/i.test(ua) || !/Chrome\/|Firefox\/|Edg\/|OPR\//i.test(ua));
+
+        // Jalur khusus APK / Android WebView: hindari window.open() yang sering diblokir
+        if (isAndroidWebView) {
+          let cleaned = false;
+          let fallbackTimer = null;
+          const cleanup = () => {
+            if (cleaned) return;
+            cleaned = true;
+            clearTimeout(fallbackTimer);
+            document.body.classList.remove('printing');
+            document.title = prevTitle;
+            window.removeEventListener('afterprint', cleanup);
+          };
+
+          try {
+            document.body.classList.add('printing');
+            window.addEventListener('afterprint', cleanup, { once: true });
+            window.focus();
+            window.print();
+            fallbackTimer = setTimeout(cleanup, 15000);
+            return;
+          } catch {
+            cleanup();
+            try {
+              const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `${safeTitle}.html`;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 3000);
+              toast('WebView tidak mendukung cetak langsung; file struk diunduh.');
+              return;
+            } catch {
+              toast('Fitur cetak tidak didukung di APK ini.');
+              return;
+            }
+          }
+        }
+
         // 1. Coba buka jendela cetak langsung dari gestur klik (paling andal di laptop)
         try {
           const popup = window.open('', '_blank', 'width=420,height=640,noopener=no');
