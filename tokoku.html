@@ -1651,34 +1651,32 @@
       });
 
       const HEADER_COLLAPSED_KEY = 'tokoku_header_collapsed_v1';
-      function setHeaderCollapsed(collapsed) {
+      function isMobileViewport() {
+        return Boolean(window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
+      }
+      function setHeaderCollapsed(collapsed, persist = true) {
         const next = Boolean(collapsed);
         document.body.classList.toggle('header-collapsed', next);
         const toggleBtn = document.getElementById('btn-toggle-header');
         if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(!next));
-        try { localStorage.setItem(HEADER_COLLAPSED_KEY, next ? '1' : '0'); } catch {}
+        if (persist) {
+          try { localStorage.setItem(HEADER_COLLAPSED_KEY, next ? '1' : '0'); } catch {}
+        }
       }
       try {
-        if (localStorage.getItem(HEADER_COLLAPSED_KEY) === '1') {
-          setHeaderCollapsed(true);
+        const savedHeaderState = localStorage.getItem(HEADER_COLLAPSED_KEY);
+        if (savedHeaderState === '1') {
+          setHeaderCollapsed(true, false);
+        } else if (savedHeaderState === '0') {
+          setHeaderCollapsed(false, false);
+        } else if (isMobileViewport()) {
+          setHeaderCollapsed(true, false);
         }
-      } catch {}
-      onEvent('btn-toggle-header', 'click', () => setHeaderCollapsed(true));
-      onEvent('btn-show-header', 'click', () => setHeaderCollapsed(false));
-
-      onEvent('btn-jump-produk', 'click', () => switchTab('produk'));
-
-      const searchInput = document.getElementById('search-input');
-      if (searchInput) {
-        searchInput.addEventListener('input', () => {
-          query = searchInput.value || '';
-          renderCatalog();
-        });
-        searchInput.addEventListener('focus', () => renderSearchSuggest());
-        searchInput.addEventListener('blur', () => {
-          setTimeout(() => document.getElementById('search-suggest')?.classList.add('hidden'), 120);
-        });
+      } catch {
+        if (isMobileViewport()) setHeaderCollapsed(true, false);
       }
+      onEvent('btn-toggle-header', 'click', () => setHeaderCollapsed(true, true));
+      onEvent('btn-show-header', 'click', () => setHeaderCollapsed(false, true));
 
       function renderStoreQrisPreview(src) {
         const preview = document.getElementById('store-qris-preview');
