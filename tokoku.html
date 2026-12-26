@@ -327,14 +327,24 @@
       font-weight: 600;
     }
 
+    #print-area { display: none; }
+
     @media print {
-      html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
-      body > *:not(#print-area) { display: none !important; }
-      #print-area {
+      html, body {
+        height: auto !important;
+        overflow: visible !important;
+        background: #fff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      body.printing > *:not(#print-area) {
+        display: none !important;
+      }
+      body.printing #print-area {
         display: block !important;
         position: static !important;
         width: 100% !important;
-        max-width: 360px !important;
+        max-width: 520px !important;
         margin: 0 auto !important;
         padding: 12px !important;
         font-size: 13px !important;
@@ -665,7 +675,6 @@
     </div>
   </div>
 
-  <div id="print-area" class="hidden"></div>
   <div class="modal-backdrop hidden" id="modal-restore">
     <div class="modal" style="max-width: 560px;">
       <div class="modal-hdr">
@@ -716,6 +725,8 @@
       </div>
     </div>
   </div>
+
+  <div id="print-area"></div>
   <div id="toast" class="toast hidden"></div>
 
   <script>
@@ -781,63 +792,9 @@
         return lines.join('\n');
       }
 
-      let isPrintingNow = false;
-      function triggerSafePrint(htmlContent, styles) {
-        if (isPrintingNow) return;
-        isPrintingNow = true;
-
-        const printArea = document.getElementById('print-area');
-        if (printArea) {
-          printArea.innerHTML = `<style>${styles}</style>${htmlContent}`;
-          printArea.classList.remove('hidden');
-        }
-
-        let finished = false;
-        const cleanup = () => {
-          if (finished) return;
-          finished = true;
-          printArea?.classList.add('hidden');
-          window.removeEventListener('afterprint', cleanup);
-          const oldFrame = document.getElementById('tokoku-print-frame');
-          if (oldFrame) oldFrame.remove();
-          isPrintingNow = false;
-        };
-        window.addEventListener('afterprint', cleanup);
-
-        requestAnimationFrame(() => {
-          setTimeout(() => {
-            try {
-              window.focus();
-              window.print();
-              setTimeout(cleanup, 2500);
-            } catch {
-              try {
-                const frame = document.createElement('iframe');
-                frame.id = 'tokoku-print-frame';
-                frame.style.position = 'fixed';
-                frame.style.right = '0';
-                frame.style.bottom = '0';
-                frame.style.width = '0';
-                frame.style.height = '0';
-                frame.style.border = '0';
-                document.body.appendChild(frame);
-
-                const doc = frame.contentDocument || frame.contentWindow?.document;
-                if (doc) {
-                  doc.open();
-                  doc.write(`<!doctype html><html><head><style>${styles}</style></head><body>${htmlContent}</body></html>`);
-                  doc.close();
-                  frame.contentWindow?.focus();
-                  frame.contentWindow?.print();
-                }
-              } catch {
-                toast('Cetak tidak didukung di perangkat ini.');
-              } finally {
-                setTimeout(cleanup, 2500);
-              }
-            }
-          }, 80);
-        });
+      function closeProductModal() {
+        pendingPhotoDataUrl = '';
+        document.getElementById('modal-produk')?.classList.add('hidden');
       }
 
       let store = { ...DEFAULT_STORE, ...load(KEYS.store, DEFAULT_STORE) };
@@ -885,10 +842,6 @@
           candidate = `${catPrefix}-${String(nextSeq).padStart(3, '0')}`;
         }
         return candidate;
-      }
-
-      function closeProductModal() {
-        document.getElementById('modal-produk')?.classList.add('hidden');
       }
 
       function openReceipt(tx) {
@@ -1045,7 +998,118 @@
             payInfoBox.classList.remove('hidden');
           } else {
             payInfoBox.classList.add('hidden');
-            payInfoBox.innerHTML = '';
+          }
+        }
+      }
+
+      function triggerSafePrint(htmlContent, styles, docTitle = 'STRUK') {
+        const printArea = document.getElementById('print-area');
+        if (printArea) {
+          printArea.innerHTML = `<style>${styles}</style>${htmlContent}`;
+        }
+
+        const safeTitle = String(docTitle || 'STRUK').trim() || 'STRUK';
+        const prevTitle = document.title;
+        document.title = safeTitle;
+
+        const docHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${esc(safeTitle)}</title><style>html,body{margin:0;padding:0;background:#fff;color:#0f172a;}@media print{html,body{margin:0;padding:0;}}${styles}</style></head><body>${htmlContent}</body></html>`;
+
+        // 1. Coba buka jendela cetak langsung dari gestur klik (paling andal di laptop)
+        try {
+          const popup = window.open('', '_blank', 'width=420,height=640,noopener=no');
+          if (popup && popup.document) {
+            popup.document.open();
+            popup.document.write(docHtml);
+            popup.document.close();
+            const triggerPopupPrint = () => {
+              try {
+                popup.focus();
+                popup.print();
+              } catch {}
+              setTimeout(() => { document.title = prevTitle; }, 600);
+            };
+            if (popup.document.readyState === 'complete') {
+              setTimeout(triggerPopupPrint, 60);
+            } else {
+              popup.onload = () => setTimeout(triggerPopupPrint, 60);
+              setTimeout(triggerPopupPrint, 250);
+            }
+            return;
+          }
+        } catch {}
+
+        // 2. Fallback iframe tersembunyi bila popup diblokir
+        let cleaned = false;
+        let fallbackTimer = null;
+        let frame = null;
+
+        const cleanup = () => {
+          if (cleaned) return;
+          cleaned = true;
+          clearTimeout(fallbackTimer);
+          document.body.classList.remove('printing');
+          document.title = prevTitle;
+          if (frame && frame.parentNode) frame.remove();
+          window.removeEventListener('afterprint', cleanup);
+        };
+
+        try {
+          const oldFrame = document.getElementById('tokoku-print-frame');
+          if (oldFrame) oldFrame.remove();
+
+          frame = document.createElement('iframe');
+          frame.id = 'tokoku-print-frame';
+          frame.setAttribute('aria-hidden', 'true');
+          frame.style.position = 'fixed';
+          frame.style.right = '0';
+          frame.style.bottom = '0';
+          frame.style.width = '1px';
+          frame.style.height = '1px';
+          frame.style.opacity = '0.01';
+          frame.style.border = '0';
+          frame.style.pointerEvents = 'none';
+          document.body.appendChild(frame);
+
+          const frameWin = frame.contentWindow;
+          const doc = frame.contentDocument || frameWin?.document;
+          if (!doc || !frameWin) throw new Error('iframe unavailable');
+
+          doc.open();
+          doc.write(docHtml);
+          doc.close();
+
+          const runFramePrint = () => {
+            try {
+              frameWin.focus();
+              frameWin.print();
+              fallbackTimer = setTimeout(cleanup, 15000);
+            } catch {
+              cleanup();
+              document.body.classList.add('printing');
+              window.addEventListener('afterprint', cleanup, { once: true });
+              window.focus();
+              window.print();
+              fallbackTimer = setTimeout(cleanup, 15000);
+            }
+          };
+
+          if (frame.contentDocument?.readyState === 'complete') {
+            runFramePrint();
+          } else {
+            frame.onload = runFramePrint;
+            setTimeout(runFramePrint, 120);
+          }
+        } catch {
+          cleanup();
+          document.body.classList.add('printing');
+          window.addEventListener('afterprint', cleanup, { once: true });
+          try {
+            window.focus();
+            window.print();
+            fallbackTimer = setTimeout(cleanup, 15000);
+          } catch {
+            cleanup();
+            toast('Popup/dialog cetak diblokir browser.');
           }
         }
       }
@@ -1726,7 +1790,7 @@
 
       function executeStockReportPrint() {
         const { reportHtml, reportStyles } = buildStockReportPayload();
-        triggerSafePrint(reportHtml, reportStyles);
+        triggerSafePrint(reportHtml, reportStyles, 'STRUK-LAPORAN-STOK');
       }
 
       document.getElementById('btn-print-stock')?.addEventListener('click', () => {
@@ -1911,7 +1975,8 @@
           .rcpt strong{white-space:nowrap;}
         `;
         const wrappedHtml = `<div class="rcpt">${bodyHtml}</div>`;
-        triggerSafePrint(wrappedHtml, receiptStyles);
+        const txId = String(activeReceipt.id || 'TRANSAKSI').replace(/[^a-zA-Z0-9_-]/g, '');
+        triggerSafePrint(wrappedHtml, receiptStyles, `STRUK-${txId}`);
       });
 
       document.getElementById('btn-backup').addEventListener('click', () => {
