@@ -1065,16 +1065,48 @@
             });
 
             const finishDownload = (blob) => {
+              const fileName = `${safeTitle}.png`;
               const url = URL.createObjectURL(blob);
+
+              // Coba buka lembar Bagikan/Simpan native (Web Share API dengan file) jika tersedia di HP
+              try {
+                if (typeof File === 'function' && navigator.share) {
+                  const file = new File([blob], fileName, { type: 'image/png' });
+                  if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                    navigator.share({ files: [file], title: safeTitle }).then(() => {
+                      toast(`Struk ${fileName} siap disimpan/dibagikan.`);
+                    }).catch(() => {});
+                  }
+                }
+              } catch {}
+
+              // Tetap picu unduhan standar sebagai cadangan
               const a = document.createElement('a');
               a.href = url;
-              a.download = `${safeTitle}.png`;
+              a.download = fileName;
               document.body.appendChild(a);
               a.click();
               a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+              // Tampilkan pratinjau gambar langsung di modal struk agar mudah ditekan-tahan/disimpan di HP/APK
+              const receiptBody = document.getElementById('receipt-body');
+              if (receiptBody && !/^STRUK-LAPORAN-STOK/i.test(safeTitle)) {
+                let previewWrap = document.getElementById('receipt-png-preview');
+                if (!previewWrap) {
+                  previewWrap = document.createElement('div');
+                  previewWrap.id = 'receipt-png-preview';
+                  previewWrap.style.cssText = 'margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);text-align:center;';
+                  receiptBody.appendChild(previewWrap);
+                }
+                previewWrap.innerHTML = `
+                  <div class="prod-meta" style="margin-bottom:6px;">Pratinjau <strong>${esc(fileName)}</strong> (tekan &amp; tahan gambar untuk simpan jika tidak ada di Galeri):</div>
+                  <img src="${url}" alt="${esc(fileName)}" style="max-width:100%;border-radius:10px;border:1px solid var(--line);display:block;margin:0 auto;" />
+                `;
+              }
+
+              setTimeout(() => URL.revokeObjectURL(url), 60000);
               document.title = prevTitle;
-              toast(`Gambar ${safeTitle}.png diunduh.`);
+              toast(`Gambar ${fileName} diunduh.`);
             };
 
             if (canvas.toBlob) {
