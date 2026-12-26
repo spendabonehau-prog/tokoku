@@ -312,7 +312,7 @@
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .form-grid .full { grid-column: 1 / -1; }
     label.lbl { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .modal-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
     .toast {
       position: fixed;
@@ -341,6 +341,7 @@
         color: #000 !important;
         background: #fff !important;
       }
+      #print-area strong, #print-area .price { white-space: nowrap; }
     }
   </style>
 </head>
@@ -604,6 +605,7 @@
       <div id="receipt-body"></div>
       <div class="modal-foot">
         <button type="button" class="btn outline" id="btn-wa-receipt">Kirim ke WA</button>
+        <button type="button" class="btn outline" id="btn-save-receipt-txt">Simpan Teks</button>
         <button type="button" class="btn primary" id="btn-print-receipt">Cetak</button>
         <button type="button" class="btn outline" id="done-modal-receipt">Tutup</button>
       </div>
@@ -658,6 +660,7 @@
         <div id="stock-order-list" style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto;"></div>
       </div>
       <div class="modal-foot">
+        <button type="button" class="btn outline" id="btn-save-stock-txt">Simpan Teks</button>
         <button type="button" class="btn primary" id="btn-print-stock-report">Cetak Laporan</button>
         <button type="button" class="btn outline" id="done-modal-stock-report">Tutup</button>
       </div>
@@ -759,12 +762,72 @@
         toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
       }
 
-      // Alias agar panggilan showToast dan onEvent bekerja konsisten di seluruh skrip
       const showToast = toast;
       function onEvent(idOrEl, eventName, handler) {
         const el = typeof idOrEl === 'string' ? document.getElementById(idOrEl) : idOrEl;
         if (!el) return;
         el.addEventListener(eventName, handler);
+      }
+
+      function isCapacitorWebView() {
+        return Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      }
+
+      function buildReceiptText(tx) {
+        const storeName = String(store?.name ?? DEFAULT_STORE.name).trim() || DEFAULT_STORE.name;
+        const addr = String(store?.address ?? '').trim();
+        const lines = [
+          storeName,
+          ...(addr ? [addr] : []),
+          `${tx.id} • ${tx.time || ''}`,
+          '--------------------------------',
+          ...(tx.items || []).map((i) => `${i.name} (${i.qty}x ${i.label || 'pcs'}) = ${rp(i.qty * i.price)}`),
+          '--------------------------------',
+          `Metode: ${tx.method || 'Tunai'}`,
+          `Status: ${tx.status === 'cancelled' ? 'Dibatalkan' : 'Lunas'}`,
+          `Total : ${rp(tx.total)}`,
+        ];
+        return lines.join('\n');
+      }
+
+      function triggerSafePrint(htmlContent, styles, fallbackText, fallbackName) {
+        const printArea = document.getElementById('print-area');
+        if (printArea) {
+          printArea.innerHTML = `<style>${styles}</style>${htmlContent}`;
+          printArea.classList.remove('hidden');
+        }
+
+        const cleanup = () => {
+          printArea?.classList.add('hidden');
+          window.removeEventListener('afterprint', cleanup);
+        };
+        window.addEventListener('afterprint', cleanup);
+
+        try {
+          window.focus();
+          window.print();
+          setTimeout(cleanup, 1200);
+          return;
+        } catch {}
+
+        // Di APK/WebView, hindari window.open ke blob/data yang memicu "Buka dengan" layar putih
+        cleanup();
+        if (navigator.share) {
+          navigator.share({ title: fallbackName, text: fallbackText }).catch(() => {});
+          return;
+        }
+        try {
+          const blob = new Blob([fallbackText], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${fallbackName}.txt`;
+          a.click();
+          URL.revokeObjectURL(url);
+          toast('Struk disimpan sebagai teks (.txt).');
+        } catch {
+          toast('Cetak tidak didukung di perangkat ini.');
+        }
       }
 
       let store = { ...DEFAULT_STORE, ...load(KEYS.store, DEFAULT_STORE) };
@@ -778,8 +841,6 @@
       let pendingQris = '';
       let pendingPhotoDataUrl = '';
       let stockOrderItems = [];
-      let lastStockReportHtml = '';
-      let lastStockReportStyles = '';
       let pendingRestoreData = null;
 
       function generateAutoSku(category, _name, excludeId = '') {
@@ -833,9 +894,9 @@
             const qty = Number(item.qty || 0);
             const price = Number(item.price || 0);
             return `
-              <div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line);">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px dashed var(--line);">
                 <span>${esc(item.name)} (${qty}x ${esc(item.label || 'pcs')})</span>
-                <strong>${rp(qty * price)}</strong>
+                <strong style="white-space:nowrap;">${rp(qty * price)}</strong>
               </div>
             `;
           })
@@ -851,7 +912,7 @@
           <div style="margin-top:10px;font-size:13px;">
             <div class="summary-row"><span>Metode</span><strong>${esc(tx.method || 'Tunai')}</strong></div>
             <div class="summary-row"><span>Status</span><strong>${tx.status === 'cancelled' ? 'Dibatalkan' : 'Lunas'}</strong></div>
-            <div class="summary-row" style="font-size:15px;"><span>Total</span><strong>${rp(tx.total)}</strong></div>
+            <div class="summary-row" style="font-size:15px;"><span>Total</span><strong style="white-space:nowrap;">${rp(tx.total)}</strong></div>
           </div>
         `;
 
@@ -867,16 +928,14 @@
 
         setVal('prod-id', prod ? prod.id : '');
         setVal('prod-name', prod ? prod.name || '' : '');
-        setVal('prod-sku', prod ? prod.sku || '' : '');
-        setVal('prod-category', prod ? prod.category || '' : '');
         setVal('prod-cost', prod ? Number(prod.cost || 0) : '');
         setVal('prod-price', prod ? Number(prod.price || 0) : '');
         setVal('prod-stock', prod ? Number(prod.stock || 0) : '');
         setVal('prod-unit', prod ? prod.unit || '' : '');
         setVal('prod-emoji', prod ? prod.emoji || '📦' : '📦');
-        setVal('prod-wholesale-label', prod?.wholesale ? prod.wholesale.label || '' : '');
-        setVal('prod-wholesale-qty', prod?.wholesale ? prod.wholesale.qty || '' : '');
-        setVal('prod-wholesale-price', prod?.wholesale ? prod.wholesale.price || '' : '');
+        setVal('prod-grosir-label', prod?.wholesale ? prod.wholesale.label || '' : '');
+        setVal('prod-grosir-qty', prod?.wholesale ? prod.wholesale.qty || '' : '');
+        setVal('prod-grosir-price', prod?.wholesale ? prod.wholesale.price || '' : '');
         pendingPhotoDataUrl = prod?.photo || '';
 
         const titleEl = document.getElementById('modal-prod-title');
@@ -1252,51 +1311,6 @@
         renderSearchSuggest();
       }
 
-      onEvent('product-form', 'submit', (e) => {
-        e.preventDefault();
-        const id = document.getElementById('prod-id').value || 'P-' + Date.now();
-        const name = document.getElementById('prod-name').value.trim();
-        if (!name) {
-          showToast('Nama produk wajib diisi.');
-          document.getElementById('prod-name')?.focus();
-          return;
-        }
-        const category = document.getElementById('prod-category').value.trim() || 'Umum';
-        const unit = document.getElementById('prod-unit').value.trim() || 'pcs';
-        const rawSku = document.getElementById('prod-sku').value.trim().toUpperCase();
-        const existing = products.find((p) => p.id === id);
-        let sku = rawSku || (existing && existing.sku) || generateAutoSku(category, name, id);
-        if (products.some((p) => p.id !== id && String(p.sku || '').trim().toUpperCase() === sku)) {
-          sku = generateAutoSku(category, name, id);
-          showToast(`SKU sudah dipakai, diganti otomatis ke ${sku}.`);
-        }
-        const wLabel = document.getElementById('prod-wholesale-label').value.trim();
-        const wQty = Math.max(0, Number(document.getElementById('prod-wholesale-qty').value || 0));
-        const wPrice = Math.max(0, Number(document.getElementById('prod-wholesale-price').value || 0));
-        const cost = Math.max(0, Number(document.getElementById('prod-cost').value || 0));
-        const price = Math.max(0, Number(document.getElementById('prod-price').value || 0));
-        const stock = Math.max(0, Number(document.getElementById('prod-stock').value || 0));
-        const prevInitial = existing
-          ? (typeof existing.initialStock === 'number' ? Number(existing.initialStock) : Number(existing.stock || 0))
-          : stock;
-        const nextProd = {
-          id, name, emoji: document.getElementById('prod-emoji').value.trim() || '📦', sku, category, unit,
-          unitWeight: Math.max(0, Number(document.getElementById('prod-unit-weight')?.value || 0)),
-          unitWeightLabel: (document.getElementById('prod-unit-weight-label')?.value || '').trim(),
-          cost,
-          price,
-          stock,
-          initialStock: Math.max(prevInitial, stock),
-          photo: pendingPhotoDataUrl,
-          wholesale: wQty > 0 && wPrice > 0 ? { label: wLabel || `Paket ${wQty}`, qty: wQty, price: wPrice } : null,
-        };
-        const idx = products.findIndex((p) => p.id === id);
-        if (idx >= 0) products[idx] = nextProd; else products.unshift(nextProd);
-        saveJSON(STORAGE_KEYS.products, products);
-        closeProductModal();
-        renderAll();
-      });
-
       function renderProducts() {
         const tbody = document.getElementById('prod-tbody');
         if (!tbody) return;
@@ -1531,16 +1545,10 @@
           document.getElementById('prod-name')?.focus();
           return;
         }
-        const category = (document.getElementById('prod-cat')?.value || '').trim() || 'Umum';
+        const category = 'Umum';
         const unit = (document.getElementById('prod-unit')?.value || '').trim() || 'pcs';
-        const rawSku = (document.getElementById('prod-sku')?.value || '').trim().toUpperCase();
         const existing = products.find((p) => p.id === id);
-        let sku = rawSku || (existing && existing.sku) || generateAutoSku(category, name, id);
-        if (products.some((p) => p.id !== id && String(p.sku || '').trim().toUpperCase() === sku)) {
-          sku = generateAutoSku(category, name, id);
-          toast(`SKU sudah dipakai, diganti otomatis ke ${sku}.`);
-        }
-
+        const sku = (existing && existing.sku) || generateAutoSku(category, name, id);
         const wLabel = (document.getElementById('prod-grosir-label')?.value || '').trim();
         const wQty = Math.max(0, Number(document.getElementById('prod-grosir-qty')?.value || 0));
         const wPrice = Math.max(0, Number(document.getElementById('prod-grosir-price')?.value || 0));
@@ -1568,6 +1576,7 @@
         save(KEYS.products, products);
         closeProductModal();
         renderAll();
+        toast('Produk disimpan.');
       });
 
       function buildStockReportPayload() {
@@ -1661,7 +1670,15 @@
           .rcpt-foot{text-align:center;margin-top:12px;padding-top:8px;border-top:1px dashed #94a3b8;font-size:11.5px;color:#475569;}
         `;
 
-        return { reportHtml, reportStyles, hasAlerts: Boolean(outItems.length || lowItems.length) };
+        const reportText = [
+          `${storeName} - Laporan Stok`,
+          printedAt,
+          `Barang Habis (${outItems.length}): ` + (outItems.map((p) => `${p.name} (${p.stock} ${p.unit || 'pcs'})`).join(', ') || '-'),
+          `Stok Menipis (${lowItems.length}): ` + (lowItems.map((p) => `${p.name} (${p.stock} ${p.unit || 'pcs'})`).join(', ') || '-'),
+          `Pesanan (${stockOrderItems.length}): ` + (stockOrderItems.map((i) => `${i.name} x${i.qty} ${i.unit || 'pcs'}`).join(', ') || '-'),
+        ].join('\n');
+
+        return { reportHtml, reportStyles, reportText, hasAlerts: Boolean(outItems.length || lowItems.length) };
       }
 
       function renderStockOrderControls() {
@@ -1699,8 +1716,6 @@
 
       function openStockReportModal() {
         const { reportHtml, reportStyles } = buildStockReportPayload();
-        lastStockReportHtml = reportHtml;
-        lastStockReportStyles = reportStyles;
         const body = document.getElementById('stock-report-body');
         if (body) body.innerHTML = `<style>${reportStyles}</style>${reportHtml}`;
         renderStockOrderControls();
@@ -1708,63 +1723,8 @@
       }
 
       function executeStockReportPrint() {
-        const { reportHtml, reportStyles } = buildStockReportPayload();
-        const printArea = document.getElementById('print-area');
-        if (printArea) {
-          printArea.innerHTML = `<style>${reportStyles}</style>${reportHtml}`;
-          printArea.classList.remove('hidden');
-        }
-
-        let printFired = false;
-        const cleanup = () => {
-          printArea?.classList.add('hidden');
-          window.removeEventListener('afterprint', onAfterPrint);
-        };
-        const onAfterPrint = () => {
-          printFired = true;
-          cleanup();
-        };
-        window.addEventListener('afterprint', onAfterPrint);
-
-        let printSucceeded = false;
-        try {
-          window.focus();
-          window.print();
-          printSucceeded = true;
-        } catch {
-          printSucceeded = false;
-        }
-
-        setTimeout(() => {
-          if (printFired) return;
-          const docHtml = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>Laporan Stok ${esc(todayKey())}</title><style>body{margin:0;padding:12px;background:#fff;}${reportStyles}</style></head><body>${reportHtml}<script>window.onload=function(){try{window.focus();window.print();}catch(e){}};<\/script></body></html>`;
-          try {
-            const win = window.open('', '_blank', 'width=460,height=640');
-            if (win && win.document) {
-              win.document.open();
-              win.document.write(docHtml);
-              win.document.close();
-              cleanup();
-              return;
-            }
-          } catch {}
-
-          if (!printSucceeded) {
-            try {
-              const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `laporan-stok-${todayKey()}.html`;
-              a.click();
-              URL.revokeObjectURL(url);
-              toast('Dialog cetak diblokir, laporan diunduh (.html).');
-            } catch {
-              toast('Dialog cetak diblokir oleh browser/pratinjau.');
-            }
-          }
-          cleanup();
-        }, 600);
+        const { reportHtml, reportStyles, reportText } = buildStockReportPayload();
+        triggerSafePrint(reportHtml, reportStyles, reportText, `laporan-stok-${todayKey()}`);
       }
 
       document.getElementById('btn-print-stock')?.addEventListener('click', () => {
@@ -1785,12 +1745,24 @@
       onEvent('btn-print-stock-report', 'click', () => {
         executeStockReportPrint();
       });
-      onEvent('btn-add-order-from-prod', 'click', () => {
-        const box = document.getElementById('new-order-item-box');
-        if (!box) return;
-        box.classList.toggle('hidden');
-        if (!box.classList.contains('hidden')) {
-          document.getElementById('new-order-name')?.focus();
+      onEvent('btn-save-stock-txt', 'click', () => {
+        const { reportText } = buildStockReportPayload();
+        const fileName = `laporan-stok-${todayKey()}`;
+        if (navigator.share) {
+          navigator.share({ title: fileName, text: reportText }).catch(() => {});
+          return;
+        }
+        try {
+          const blob = new Blob([reportText], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${fileName}.txt`;
+          a.click();
+          URL.revokeObjectURL(url);
+          toast('Laporan disimpan (.txt).');
+        } catch {
+          toast('Gagal menyimpan teks laporan.');
         }
       });
       onEvent('btn-cancel-new-order', 'click', () => {
@@ -1814,16 +1786,7 @@
         const cost = Math.max(0, Number(costEl?.value || 0));
         const price = Math.max(0, Number(priceEl?.value || 0));
         const newId = 'NEW-' + Date.now();
-        stockOrderItems.push({
-          id: newId,
-          name,
-          sku: 'BARU',
-          unit,
-          qty,
-          cost,
-          price,
-          isNew: true,
-        });
+        stockOrderItems.push({ id: newId, name, sku: 'BARU', unit, qty, cost, price, isNew: true });
         if (nameEl) nameEl.value = '';
         if (unitEl) unitEl.value = '';
         if (qtyEl) qtyEl.value = '';
@@ -1945,85 +1908,45 @@
 
       onEvent('btn-wa-receipt', 'click', () => {
         if (!activeReceipt) return;
-        const storeName = String(store?.name ?? DEFAULT_STORE.name).trim() || DEFAULT_STORE.name;
-        const lines = [
-          `*${storeName}*`,
-          `ID: ${activeReceipt.id} (${activeReceipt.time || ''})`,
-          ...(activeReceipt.items || []).map((i) => `- ${i.name} ${i.qty}x ${i.label || 'pcs'}: ${rp(i.qty * i.price)}`),
-          `Metode: ${activeReceipt.method || 'Tunai'}`,
-          `Total: *${rp(activeReceipt.total)}*`,
-        ];
-        const url = `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+        const text = buildReceiptText(activeReceipt);
+        const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
         window.open(url, '_blank', 'noopener,noreferrer');
+      });
+
+      onEvent('btn-save-receipt-txt', 'click', () => {
+        if (!activeReceipt) return;
+        const text = buildReceiptText(activeReceipt);
+        if (navigator.share) {
+          navigator.share({ title: `Struk ${activeReceipt.id}`, text }).catch(() => {});
+          return;
+        }
+        try {
+          const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `struk-${activeReceipt.id}.txt`;
+          a.click();
+          URL.revokeObjectURL(url);
+          toast('Struk disimpan (.txt).');
+        } catch {
+          toast('Gagal menyimpan teks struk.');
+        }
       });
 
       onEvent('btn-print-receipt', 'click', () => {
         if (!activeReceipt) return;
         const bodyHtml = document.getElementById('receipt-body')?.innerHTML || '';
-        const printArea = document.getElementById('print-area');
         const receiptStyles = `
           .rcpt{font-family:"Inter",Arial,sans-serif;max-width:340px;margin:0 auto;padding:14px 12px;color:#0f172a;font-size:12.5px;line-height:1.5;}
           .rcpt > div:first-child{text-align:center;border-bottom:1px dashed #94a3b8 !important;padding-bottom:10px !important;margin-bottom:10px !important;}
           .rcpt > div:nth-child(2) > div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0 !important;border-bottom:1px dashed #cbd5e1 !important;}
           .rcpt > div:last-child{margin-top:10px !important;padding-top:6px !important;border-top:1px dashed #94a3b8 !important;}
           .rcpt .summary-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:6px 0;}
+          .rcpt strong{white-space:nowrap;}
         `;
         const wrappedHtml = `<div class="rcpt">${bodyHtml}</div>`;
-        if (printArea) {
-          printArea.innerHTML = `<style>${receiptStyles}</style>${wrappedHtml}`;
-          printArea.classList.remove('hidden');
-        }
-
-        let printFired = false;
-        const cleanup = () => {
-          printArea?.classList.add('hidden');
-          window.removeEventListener('afterprint', onAfterPrint);
-        };
-        const onAfterPrint = () => {
-          printFired = true;
-          cleanup();
-        };
-        window.addEventListener('afterprint', onAfterPrint);
-
-        let printSucceeded = false;
-        try {
-          window.focus();
-          window.print();
-          printSucceeded = true;
-        } catch {
-          printSucceeded = false;
-        }
-
-        setTimeout(() => {
-          if (printFired) return;
-          const docHtml = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>Struk ${esc(activeReceipt.id)}</title><style>body{margin:0;padding:12px;background:#fff;}${receiptStyles}</style></head><body>${wrappedHtml}<script>window.onload=function(){try{window.focus();window.print();}catch(e){}};<\/script></body></html>`;
-          try {
-            const win = window.open('', '_blank', 'width=420,height=640');
-            if (win && win.document) {
-              win.document.open();
-              win.document.write(docHtml);
-              win.document.close();
-              cleanup();
-              return;
-            }
-          } catch {}
-
-          if (!printSucceeded) {
-            try {
-              const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `struk-${activeReceipt.id}.html`;
-              a.click();
-              URL.revokeObjectURL(url);
-              toast('Dialog cetak diblokir, struk diunduh (.html).');
-            } catch {
-              toast('Dialog cetak diblokir oleh browser/pratinjau.');
-            }
-          }
-          cleanup();
-        }, 600);
+        triggerSafePrint(wrappedHtml, receiptStyles, buildReceiptText(activeReceipt), `struk-${activeReceipt.id}`);
       });
 
       document.getElementById('btn-backup').addEventListener('click', () => {
@@ -2117,13 +2040,9 @@
 
             const syncParentChecks = () => {
               const prodBoxes = [...document.querySelectorAll('.restore-prod-item')];
-              if (optProd && prodBoxes.length) {
-                optProd.checked = prodBoxes.some((b) => b.checked);
-              }
+              if (optProd && prodBoxes.length) optProd.checked = prodBoxes.some((b) => b.checked);
               const histBoxes = [...document.querySelectorAll('.restore-hist-item')];
-              if (optHist && histBoxes.length) {
-                optHist.checked = histBoxes.some((b) => b.checked);
-              }
+              if (optHist && histBoxes.length) optHist.checked = histBoxes.some((b) => b.checked);
             };
 
             optProd?.addEventListener('change', () => {
