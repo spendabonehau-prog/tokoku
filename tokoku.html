@@ -69,6 +69,27 @@
     }
     .tab-btn.active { background: #fff; color: var(--brand-dark); }
     .hdr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .hdr-toggle-btn { display: none; }
+    .hdr-reopen-btn {
+      display: none;
+      position: fixed;
+      top: 10px;
+      right: 12px;
+      z-index: 30;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--brand-dark);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 6px 16px rgba(4, 120, 87, 0.35);
+    }
+    @media (max-width: 900px) {
+      .hdr-toggle-btn { display: inline-flex; align-items: center; gap: 6px; }
+      body.header-collapsed header { display: none; }
+      body.header-collapsed .hdr-reopen-btn { display: inline-flex; align-items: center; gap: 6px; }
+    }
     .btn {
       padding: 8px 12px;
       border-radius: 10px;
@@ -373,9 +394,11 @@
         <button type="button" class="btn" id="btn-backup">Backup JSON</button>
         <label class="btn" for="file-restore">Restore</label>
         <input type="file" id="file-restore" accept="application/json,.json" class="hidden" />
+        <button type="button" class="btn hdr-toggle-btn" id="btn-toggle-header" aria-expanded="true">Sembunyikan Header</button>
       </div>
     </div>
   </header>
+  <button type="button" class="hdr-reopen-btn" id="btn-show-header" aria-label="Tampilkan Header">☰ Header</button>
 
   <main class="wrap">
     <div class="card hidden" id="stock-alert-card" style="margin-bottom: 14px; background: var(--warn-soft); border-color: #fcd34d;">
@@ -895,7 +918,16 @@
           </div>
         `;
 
-        // Di HP / WebView / APK: render ke canvas lalu unduh sebagai file PNG agar ringan dan langsung masuk Galeri/File
+        document.getElementById('modal-receipt')?.classList.remove('hidden');
+      }
+      function triggerSafePrint(bodyHtml, stylesText = '', docTitle = 'STRUK') {
+        const ua = String(navigator.userAgent || '');
+        const isAndroidWebView = /\bwv\b|;\s*wv\)|Version\/[\d.]+.*Chrome\/[\d.]+ Mobile/i.test(ua);
+        const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
+        const safeTitle = String(docTitle || 'STRUK').replace(/[^a-zA-Z0-9_-]/g, '') || 'STRUK';
+        const prevTitle = document.title;
+        document.title = safeTitle;
+
         if (isMobileDevice || isAndroidWebView) {
           try {
             const tx = activeReceipt;
@@ -1041,13 +1073,17 @@
               a.click();
               a.remove();
               setTimeout(() => URL.revokeObjectURL(url), 4000);
+              document.title = prevTitle;
               toast(`Gambar ${safeTitle}.png diunduh.`);
             };
 
             if (canvas.toBlob) {
               canvas.toBlob((blob) => {
                 if (blob) finishDownload(blob);
-                else toast('Gagal membuat gambar struk.');
+                else {
+                  document.title = prevTitle;
+                  toast('Gagal membuat gambar struk.');
+                }
               }, 'image/png');
             } else {
               const dataUrl = canvas.toDataURL('image/png');
@@ -1057,6 +1093,7 @@
               document.body.appendChild(a);
               a.click();
               a.remove();
+              document.title = prevTitle;
               toast(`Gambar ${safeTitle}.png diunduh.`);
             }
             return;
@@ -1067,7 +1104,19 @@
           }
         }
 
-        // 1. Coba buka jendela cetak langsung dari gestur klik (paling andal di laptop)
+        const docHtml = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>${esc(safeTitle)}</title>
+  <style>
+    body { margin: 0; padding: 12px; font-family: "Inter", Arial, sans-serif; color: #0f172a; background: #fff; }
+    ${stylesText}
+  </style>
+</head>
+<body>${bodyHtml}</body>
+</html>`;
+
         try {
           const popup = window.open('', '_blank', 'width=420,height=640,noopener=no');
           if (popup && popup.document) {
@@ -1091,80 +1140,8 @@
           }
         } catch {}
 
-        // 2. Fallback iframe tersembunyi bila popup diblokir
-        let cleaned = false;
-        let fallbackTimer = null;
-        let frame = null;
-
-        const cleanup = () => {
-          if (cleaned) return;
-          cleaned = true;
-          clearTimeout(fallbackTimer);
-          document.body.classList.remove('printing');
-          document.title = prevTitle;
-          if (frame && frame.parentNode) frame.remove();
-          window.removeEventListener('afterprint', cleanup);
-        };
-
-        try {
-          const oldFrame = document.getElementById('tokoku-print-frame');
-          if (oldFrame) oldFrame.remove();
-
-          frame = document.createElement('iframe');
-          frame.id = 'tokoku-print-frame';
-          frame.setAttribute('aria-hidden', 'true');
-          frame.style.position = 'fixed';
-          frame.style.right = '0';
-          frame.style.bottom = '0';
-          frame.style.width = '1px';
-          frame.style.height = '1px';
-          frame.style.opacity = '0.01';
-          frame.style.border = '0';
-          frame.style.pointerEvents = 'none';
-          document.body.appendChild(frame);
-
-          const frameWin = frame.contentWindow;
-          const doc = frame.contentDocument || frameWin?.document;
-          if (!doc || !frameWin) throw new Error('iframe unavailable');
-
-          doc.open();
-          doc.write(docHtml);
-          doc.close();
-
-          const runFramePrint = () => {
-            try {
-              frameWin.focus();
-              frameWin.print();
-              fallbackTimer = setTimeout(cleanup, 15000);
-            } catch {
-              cleanup();
-              document.body.classList.add('printing');
-              window.addEventListener('afterprint', cleanup, { once: true });
-              window.focus();
-              window.print();
-              fallbackTimer = setTimeout(cleanup, 15000);
-            }
-          };
-
-          if (frame.contentDocument?.readyState === 'complete') {
-            runFramePrint();
-          } else {
-            frame.onload = runFramePrint;
-            setTimeout(runFramePrint, 120);
-          }
-        } catch {
-          cleanup();
-          document.body.classList.add('printing');
-          window.addEventListener('afterprint', cleanup, { once: true });
-          try {
-            window.focus();
-            window.print();
-            fallbackTimer = setTimeout(cleanup, 15000);
-          } catch {
-            cleanup();
-            toast('Popup/dialog cetak diblokir browser.');
-          }
-        }
+        document.title = prevTitle;
+        toast('Popup cetak diblokir browser.');
       }
 
       function renderHeader() {
@@ -1672,6 +1649,22 @@
       document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab || 'kasir'));
       });
+
+      const HEADER_COLLAPSED_KEY = 'tokoku_header_collapsed_v1';
+      function setHeaderCollapsed(collapsed) {
+        const next = Boolean(collapsed);
+        document.body.classList.toggle('header-collapsed', next);
+        const toggleBtn = document.getElementById('btn-toggle-header');
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(!next));
+        try { localStorage.setItem(HEADER_COLLAPSED_KEY, next ? '1' : '0'); } catch {}
+      }
+      try {
+        if (localStorage.getItem(HEADER_COLLAPSED_KEY) === '1') {
+          setHeaderCollapsed(true);
+        }
+      } catch {}
+      onEvent('btn-toggle-header', 'click', () => setHeaderCollapsed(true));
+      onEvent('btn-show-header', 'click', () => setHeaderCollapsed(false));
 
       onEvent('btn-jump-produk', 'click', () => switchTab('produk'));
 
