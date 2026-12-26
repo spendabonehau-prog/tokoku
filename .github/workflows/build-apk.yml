@@ -15,72 +15,61 @@ paths:
 jobs:
 build-android-apk:
 runs-on: ubuntu-latest
-
 steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
-
-  - name: Setup Node.js
-    uses: actions/setup-node@v4
-    with:
-      node-version: '22'
-
-  - name: Setup Java 21
-    uses: actions/setup-java@v5
-    with:
-      distribution: 'temurin'
-      java-version: '21'
-
-  - name: Prepare web assets (www/index.html)
-    shell: bash
-    run: |
-      set -euo pipefail
-      mkdir -p www
-
-      if [ -f "tokoku.html" ]; then
-        cp "tokoku.html" "www/index.html"
-      elif [ -f "tokoku/tokoku.html" ]; then
-        cp "tokoku/tokoku.html" "www/index.html"
-      else
-        echo "Error: tokoku.html tidak ditemukan di root maupun folder tokoku/."
-        exit 1
-      fi
-
-  - name: Install Capacitor CLI & Android
-    shell: bash
-    run: |
-      set -euo pipefail
-      if [ ! -f "package.json" ]; then
-        npm init -y >/dev/null
-      fi
-      npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
-
-  - name: Initialize & Sync Capacitor Android
-    shell: bash
-    run: |
-      set -euo pipefail
-      if [ -f "tokoku/capacitor.config.json" ]; then
-        cp "tokoku/capacitor.config.json" "capacitor.config.json"
-      fi
-
-      if [ ! -d "android" ]; then
-        npx cap init "TokoKu" "id.tokoku.pos" --web-dir www
-        npx cap add android
-      fi
-
-      npx cap sync android
-
-  - name: Build Debug APK with Gradle
-    working-directory: android
-    shell: bash
-    run: |
-      set -euo pipefail
-      chmod +x gradlew
-      ./gradlew assembleDebug
-
-  - name: Upload APK Artifact
-    uses: actions/upload-artifact@v4
-    with:
-      name: tokoku-debug-apk
-      path: android/app/build/outputs/apk/debug/app-debug.apk
-      if-no-files-found: error
+- name: Checkout repository
+uses: actions/checkout@v4
+- name: Setup Node.js
+uses: actions/setup-node@v4
+with:
+node-version: '22'
+- name: Setup Java 21
+uses: actions/setup-java@v5
+with:
+distribution: 'temurin'
+java-version: '21'
+- name: Prepare web assets
+shell: bash
+run: |
+set -euo pipefail
+mkdir -p www
+if [ -f "tokoku.html" ]; then
+cp "tokoku.html" "www/index.html"
+elif [ -f "tokoku/tokoku.html" ]; then
+cp "tokoku/tokoku.html" "www/index.html"
+else
+echo "Error: tokoku.html tidak ditemukan."
+exit 1
+fi
+- name: Install Capacitor
+shell: bash
+run: |
+set -euo pipefail
+if [ ! -f "package.json" ]; then
+npm init -y >/dev/null
+fi
+npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+- name: Sync Android
+shell: bash
+run: |
+set -euo pipefail
+if [ -f "tokoku/capacitor.config.json" ]; then
+cp "tokoku/capacitor.config.json" "capacitor.config.json"
+fi
+if [ ! -d "android" ]; then
+npx cap init "TokoKu" "id.tokoku.pos" --web-dir www
+npx cap add android
+fi
+npx cap sync android
+- name: Build Debug APK
+working-directory: android
+shell: bash
+run: |
+set -euo pipefail
+chmod +x gradlew
+./gradlew assembleDebug
+- name: Upload APK Artifact
+uses: actions/upload-artifact@v4
+with:
+name: tokoku-debug-apk
+path: android/app/build/outputs/apk/debug/app-debug.apk
+if-no-files-found: error
