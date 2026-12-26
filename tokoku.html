@@ -748,8 +748,6 @@
       function save(key, val) {
         try { localStorage.setItem(key, JSON.stringify(val)); } catch { toast('Penyimpanan penuh.'); }
       }
-      const saveJSON = save;
-      const STORAGE_KEYS = KEYS;
 
       let toastTimer = null;
       function toast(msg) {
@@ -760,7 +758,6 @@
         toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
       }
 
-      const showToast = toast;
       function onEvent(idOrEl, eventName, handler) {
         const el = typeof idOrEl === 'string' ? document.getElementById(idOrEl) : idOrEl;
         if (!el) return;
@@ -784,43 +781,63 @@
         return lines.join('\n');
       }
 
-      function triggerSafePrint(htmlContent, styles, fallbackText, fallbackName) {
+      let isPrintingNow = false;
+      function triggerSafePrint(htmlContent, styles) {
+        if (isPrintingNow) return;
+        isPrintingNow = true;
+
         const printArea = document.getElementById('print-area');
         if (printArea) {
           printArea.innerHTML = `<style>${styles}</style>${htmlContent}`;
           printArea.classList.remove('hidden');
         }
 
+        let finished = false;
         const cleanup = () => {
+          if (finished) return;
+          finished = true;
           printArea?.classList.add('hidden');
           window.removeEventListener('afterprint', cleanup);
+          const oldFrame = document.getElementById('tokoku-print-frame');
+          if (oldFrame) oldFrame.remove();
+          isPrintingNow = false;
         };
         window.addEventListener('afterprint', cleanup);
 
-        try {
-          window.focus();
-          window.print();
-          setTimeout(cleanup, 1200);
-          return;
-        } catch {}
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            try {
+              window.focus();
+              window.print();
+              setTimeout(cleanup, 2500);
+            } catch {
+              try {
+                const frame = document.createElement('iframe');
+                frame.id = 'tokoku-print-frame';
+                frame.style.position = 'fixed';
+                frame.style.right = '0';
+                frame.style.bottom = '0';
+                frame.style.width = '0';
+                frame.style.height = '0';
+                frame.style.border = '0';
+                document.body.appendChild(frame);
 
-        cleanup();
-        if (navigator.share) {
-          navigator.share({ title: fallbackName, text: fallbackText }).catch(() => {});
-          return;
-        }
-        try {
-          const blob = new Blob([fallbackText], { type: 'text/plain;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `${fallbackName}.txt`;
-          a.click();
-          URL.revokeObjectURL(url);
-          toast('Struk disimpan sebagai teks (.txt).');
-        } catch {
-          toast('Cetak tidak didukung di perangkat ini.');
-        }
+                const doc = frame.contentDocument || frame.contentWindow?.document;
+                if (doc) {
+                  doc.open();
+                  doc.write(`<!doctype html><html><head><style>${styles}</style></head><body>${htmlContent}</body></html>`);
+                  doc.close();
+                  frame.contentWindow?.focus();
+                  frame.contentWindow?.print();
+                }
+              } catch {
+                toast('Cetak tidak didukung di perangkat ini.');
+              } finally {
+                setTimeout(cleanup, 2500);
+              }
+            }
+          }, 80);
+        });
       }
 
       let store = { ...DEFAULT_STORE, ...load(KEYS.store, DEFAULT_STORE) };
@@ -1663,15 +1680,7 @@
           .rcpt-foot{text-align:center;margin-top:12px;padding-top:8px;border-top:1px dashed #94a3b8;font-size:11.5px;color:#475569;}
         `;
 
-        const reportText = [
-          `${storeName} - Laporan Stok`,
-          printedAt,
-          `Barang Habis (${outItems.length}): ` + (outItems.map((p) => `${p.name} (${p.stock} ${p.unit || 'pcs'})`).join(', ') || '-'),
-          `Stok Menipis (${lowItems.length}): ` + (lowItems.map((p) => `${p.name} (${p.stock} ${p.unit || 'pcs'})`).join(', ') || '-'),
-          `Pesanan (${stockOrderItems.length}): ` + (stockOrderItems.map((i) => `${i.name} x${i.qty} ${i.unit || 'pcs'}`).join(', ') || '-'),
-        ].join('\n');
-
-        return { reportHtml, reportStyles, reportText, hasAlerts: Boolean(outItems.length || lowItems.length) };
+        return { reportHtml, reportStyles, hasAlerts: Boolean(outItems.length || lowItems.length) };
       }
 
       function renderStockOrderControls() {
@@ -1716,8 +1725,8 @@
       }
 
       function executeStockReportPrint() {
-        const { reportHtml, reportStyles, reportText } = buildStockReportPayload();
-        triggerSafePrint(reportHtml, reportStyles, reportText, `laporan-stok-${todayKey()}`);
+        const { reportHtml, reportStyles } = buildStockReportPayload();
+        triggerSafePrint(reportHtml, reportStyles);
       }
 
       document.getElementById('btn-print-stock')?.addEventListener('click', () => {
@@ -1737,6 +1746,10 @@
       });
       onEvent('btn-print-stock-report', 'click', () => {
         executeStockReportPrint();
+      });
+      onEvent('btn-add-order-from-prod', 'click', () => {
+        const box = document.getElementById('new-order-item-box');
+        if (box) box.classList.toggle('hidden');
       });
       onEvent('btn-cancel-new-order', 'click', () => {
         const box = document.getElementById('new-order-item-box');
@@ -1898,7 +1911,7 @@
           .rcpt strong{white-space:nowrap;}
         `;
         const wrappedHtml = `<div class="rcpt">${bodyHtml}</div>`;
-        triggerSafePrint(wrappedHtml, receiptStyles, buildReceiptText(activeReceipt), `struk-${activeReceipt.id}`);
+        triggerSafePrint(wrappedHtml, receiptStyles);
       });
 
       document.getElementById('btn-backup').addEventListener('click', () => {
