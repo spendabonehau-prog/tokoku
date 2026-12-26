@@ -157,14 +157,43 @@
       gap: 8px;
       min-width: 0;
       flex: 1;
+      flex-wrap: wrap;
     }
     .search-suggest-pick {
       display: flex;
       align-items: center;
       gap: 8px;
       min-width: 0;
-      flex: 1;
+      flex: 1 1 160px;
       text-align: left;
+    }
+    .search-suggest-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 6px;
+    }
+    .search-suggest-price {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    @media (max-width: 640px) {
+      .search-suggest { max-height: 220px; }
+      .search-suggest-item {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+      }
+      .search-suggest-price {
+        flex-direction: row-reverse;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 2px;
+      }
     }
     .cats { display: flex; flex-wrap: wrap; gap: 6px; }
     .cat-btn {
@@ -1105,8 +1134,6 @@
           return `
             <div class="search-suggest-item">
               <div class="search-suggest-left">
-                <button type="button" class="btn primary sm" style="white-space:nowrap;" data-suggest-cart="${esc(p.id)}" ${out ? 'disabled' : ''}>+ Keranjang</button>
-                ${wholesaleBtn}
                 <button type="button" class="search-suggest-pick" data-suggest-pick="${esc(p.id)}">
                   <span style="font-size:18px;">${esc(p.emoji || '📦')}</span>
                   <span style="min-width:0;">
@@ -1115,8 +1142,12 @@
                   </span>
                 </button>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <div class="search-suggest-price">
                 <strong class="price">${rp(p.price)}</strong>
+                <div class="search-suggest-actions">
+                  <button type="button" class="btn primary sm" style="white-space:nowrap;" data-suggest-cart="${esc(p.id)}" ${out ? 'disabled' : ''}>+ Keranjang</button>
+                  ${wholesaleBtn}
+                </div>
               </div>
             </div>
           `;
