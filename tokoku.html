@@ -1067,12 +1067,16 @@
             const finishDownload = (blob) => {
               const fileName = `${safeTitle}.png`;
               const url = URL.createObjectURL(blob);
+              const protocol = String(window.location?.protocol || '').toLowerCase();
+              const canDownloadBlob = protocol === 'http:' || protocol === 'https:';
+              let shared = false;
 
               // Coba buka lembar Bagikan/Simpan native (Web Share API dengan file) jika tersedia di HP
               try {
                 if (typeof File === 'function' && navigator.share) {
                   const file = new File([blob], fileName, { type: 'image/png' });
                   if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                    shared = true;
                     navigator.share({ files: [file], title: safeTitle }).then(() => {
                       toast(`Struk ${fileName} siap disimpan/dibagikan.`);
                     }).catch(() => {});
@@ -1080,13 +1084,15 @@
                 }
               } catch {}
 
-              // Tetap picu unduhan standar sebagai cadangan
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = fileName;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
+              // Picu unduhan standar hanya pada konteks http/https agar tidak memicu error di file:/content:
+              if (canDownloadBlob) {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+              }
 
               // Tampilkan pratinjau gambar langsung di modal struk agar mudah ditekan-tahan/disimpan di HP/APK
               const receiptBody = document.getElementById('receipt-body');
@@ -1099,14 +1105,14 @@
                   receiptBody.appendChild(previewWrap);
                 }
                 previewWrap.innerHTML = `
-                  <div class="prod-meta" style="margin-bottom:6px;">Pratinjau <strong>${esc(fileName)}</strong> (tekan &amp; tahan gambar untuk simpan jika tidak ada di Galeri):</div>
+                  <div class="prod-meta" style="margin-bottom:6px;">Pratinjau <strong>${esc(fileName)}</strong> (tekan &amp; tahan gambar untuk simpan ke Galeri):</div>
                   <img src="${url}" alt="${esc(fileName)}" style="max-width:100%;border-radius:10px;border:1px solid var(--line);display:block;margin:0 auto;" />
                 `;
               }
 
               setTimeout(() => URL.revokeObjectURL(url), 60000);
               document.title = prevTitle;
-              toast(`Gambar ${fileName} diunduh.`);
+              toast(canDownloadBlob ? `Gambar ${fileName} diunduh.` : (shared ? `Membuka menu simpan ${fileName}...` : `Tekan & tahan gambar ${fileName} untuk menyimpan.`));
             };
 
             if (canvas.toBlob) {
