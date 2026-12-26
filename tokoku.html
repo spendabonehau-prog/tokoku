@@ -107,6 +107,7 @@
     }
     @media (max-width: 900px) {
       .kasir-grid { grid-template-columns: 1fr; }
+      .kasir-grid > aside.card { order: -1; }
     }
     .toolbar {
       display: flex;
@@ -427,7 +428,10 @@
       <aside class="card">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
           <strong>Keranjang (<span id="cart-count">0</span>)</strong>
-          <button type="button" class="btn danger sm" id="btn-clear-cart">Kosongkan</button>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="btn outline sm" id="btn-cancel-shopping">Batal Belanja</button>
+            <button type="button" class="btn danger sm" id="btn-clear-cart">Kosongkan</button>
+          </div>
         </div>
         <div class="cart-list" id="cart-list"></div>
 
@@ -1027,44 +1031,37 @@
         const docHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${esc(safeTitle)}</title><style>html,body{margin:0;padding:0;background:#fff;color:#0f172a;}@media print{html,body{margin:0;padding:0;}}${styles}</style></head><body>${htmlContent}</body></html>`;
 
         const ua = navigator.userAgent || '';
+        const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
         const isAndroidWebView = /Android/i.test(ua) && (/\bwv\b/i.test(ua) || /Version\/\d+\.\d+/i.test(ua) || !/Chrome\/|Firefox\/|Edg\/|OPR\//i.test(ua));
 
-        // Jalur khusus APK / Android WebView: hindari window.open() yang sering diblokir
-        if (isAndroidWebView) {
-          let cleaned = false;
-          let fallbackTimer = null;
-          const cleanup = () => {
-            if (cleaned) return;
-            cleaned = true;
-            clearTimeout(fallbackTimer);
-            document.body.classList.remove('printing');
-            document.title = prevTitle;
-            window.removeEventListener('afterprint', cleanup);
-          };
-
+        // Di HP / WebView / APK: langsung unduh file struk/laporan agar pasti tersimpan
+        if (isMobileDevice || isAndroidWebView) {
           try {
-            document.body.classList.add('printing');
-            window.addEventListener('afterprint', cleanup, { once: true });
-            window.focus();
-            window.print();
-            fallbackTimer = setTimeout(cleanup, 15000);
+            const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${safeTitle}.html`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 3000);
+            toast(`File ${safeTitle}.html diunduh.`);
             return;
           } catch {
-            cleanup();
             try {
-              const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `${safeTitle}.html`;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 3000);
-              toast('WebView tidak mendukung cetak langsung; file struk diunduh.');
+              document.body.classList.add('printing');
+              window.focus();
+              window.print();
+              setTimeout(() => {
+                document.body.classList.remove('printing');
+                document.title = prevTitle;
+              }, 15000);
               return;
             } catch {
-              toast('Fitur cetak tidak didukung di APK ini.');
+              document.body.classList.remove('printing');
+              document.title = prevTitle;
+              toast('Gagal mengunduh/mencetak file di HP.');
               return;
             }
           }
@@ -1928,6 +1925,22 @@
         if (cashEl) cashEl.value = '0';
         renderCart();
         toast('Keranjang dikosongkan.');
+      });
+
+      onEvent('btn-cancel-shopping', 'click', () => {
+        if (!cart.length) {
+          toast('Tidak ada belanjaan aktif untuk dibatalkan.');
+          return;
+        }
+        cart = [];
+        payMethod = 'Tunai';
+        document.querySelectorAll('.pay-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.pay === 'Tunai');
+        });
+        const cashEl = document.getElementById('cash-input');
+        if (cashEl) cashEl.value = '0';
+        renderCart();
+        toast('Belanja dibatalkan.');
       });
 
       document.querySelectorAll('.pay-btn').forEach((btn) => {
