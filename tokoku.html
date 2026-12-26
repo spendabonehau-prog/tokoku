@@ -776,7 +776,7 @@
       }
 
       function buildReceiptText(tx) {
-        const storeName = String(store?.name ?? DEFAULT_STORE.name).trim() || DEFAULT_STORE.name;
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
         const addr = String(store?.address ?? '').trim();
         const lines = [
           storeName,
@@ -831,17 +831,29 @@
             const sku = String(p.sku || '').trim().toUpperCase();
             const match = sku.match(/^(?:[A-Z0-9]{3})-(\d+)$/);
             if (match && sku.startsWith(prefixWithDash)) {
-              const num = parseInt(match[1], 10);
-              if (!Number.isNaN(num) && num > maxSeq) maxSeq = num;
+              maxSeq = Math.max(maxSeq, Number(match[1]));
             }
           });
         let nextSeq = maxSeq + 1;
-        let candidate = `${catPrefix}-${String(nextSeq).padStart(3, '0')}`;
+        let candidate = `${prefixWithDash}${String(nextSeq).padStart(3, '0')}`;
         while (usedSkus.has(candidate)) {
           nextSeq += 1;
-          candidate = `${catPrefix}-${String(nextSeq).padStart(3, '0')}`;
+          candidate = `${prefixWithDash}${String(nextSeq).padStart(3, '0')}`;
         }
         return candidate;
+      }
+
+      function formatStoreName(rawName) {
+        const cleaned = String(rawName || '').trim();
+        if (!cleaned) return DEFAULT_STORE.name;
+        if (/^tokoku\s*-\s*/i.test(cleaned)) {
+          const suffix = cleaned.replace(/^tokoku\s*-\s*/i, '').trim();
+          return suffix ? `${DEFAULT_STORE.name} - ${suffix}` : DEFAULT_STORE.name;
+        }
+        if (/^tokoku$/i.test(cleaned)) {
+          return DEFAULT_STORE.name;
+        }
+        return `${DEFAULT_STORE.name} - ${cleaned}`;
       }
 
       function openReceipt(tx) {
@@ -850,7 +862,7 @@
         const body = document.getElementById('receipt-body');
         if (!body) return;
 
-        const storeName = String(store?.name ?? DEFAULT_STORE.name).trim() || DEFAULT_STORE.name;
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
         const addr = String(store?.address ?? '').trim();
         const itemsHtml = (tx.items || [])
           .map((item) => {
@@ -1117,7 +1129,7 @@
       function renderHeader() {
         const hdrStore = document.getElementById('hdr-store');
         const hdrMeta = document.getElementById('hdr-meta');
-        const storeName = String(store?.name ?? DEFAULT_STORE.name).trim() || DEFAULT_STORE.name;
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
         const addr = String(store?.address ?? '').trim();
         if (hdrStore) hdrStore.textContent = storeName;
         if (hdrMeta) {
@@ -1561,7 +1573,7 @@
         const nameEl = document.getElementById('store-name');
         const addrEl = document.getElementById('store-addr');
         const bankEl = document.getElementById('store-bank');
-        if (nameEl) nameEl.value = store.name || '';
+        if (nameEl) nameEl.value = formatStoreName(store.name || '');
         if (addrEl) addrEl.value = store.address || '';
         if (bankEl) bankEl.value = store.bank || '';
         pendingQris = store.qris || '';
@@ -1591,11 +1603,12 @@
 
       onEvent('form-store', 'submit', (e) => {
         e.preventDefault();
-        const name = (document.getElementById('store-name')?.value || '').trim();
-        if (!name) {
+        const rawName = (document.getElementById('store-name')?.value || '').trim();
+        if (!rawName) {
           toast('Nama toko wajib diisi.');
           return;
         }
+        const name = formatStoreName(rawName);
         store = {
           ...store,
           name,
@@ -1654,7 +1667,7 @@
       });
 
       function buildStockReportPayload() {
-        const storeName = String(store?.name ?? DEFAULT_STORE.name).trim() || DEFAULT_STORE.name;
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
         const storeAddr = String(store?.address ?? '').trim();
         const printedAt = new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
         const outItems = products.filter((p) => Number(p.stock || 0) <= 0);
