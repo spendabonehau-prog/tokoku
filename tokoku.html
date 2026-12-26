@@ -605,7 +605,6 @@
       <div id="receipt-body"></div>
       <div class="modal-foot">
         <button type="button" class="btn outline" id="btn-wa-receipt">Kirim ke WA</button>
-        <button type="button" class="btn outline" id="btn-save-receipt-txt">Simpan Teks</button>
         <button type="button" class="btn primary" id="btn-print-receipt">Cetak</button>
         <button type="button" class="btn outline" id="done-modal-receipt">Tutup</button>
       </div>
@@ -660,7 +659,6 @@
         <div id="stock-order-list" style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto;"></div>
       </div>
       <div class="modal-foot">
-        <button type="button" class="btn outline" id="btn-save-stock-txt">Simpan Teks</button>
         <button type="button" class="btn primary" id="btn-print-stock-report">Cetak Laporan</button>
         <button type="button" class="btn outline" id="done-modal-stock-report">Tutup</button>
       </div>
@@ -769,10 +767,6 @@
         el.addEventListener(eventName, handler);
       }
 
-      function isCapacitorWebView() {
-        return Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-      }
-
       function buildReceiptText(tx) {
         const storeName = String(store?.name ?? DEFAULT_STORE.name).trim() || DEFAULT_STORE.name;
         const addr = String(store?.address ?? '').trim();
@@ -810,7 +804,6 @@
           return;
         } catch {}
 
-        // Di APK/WebView, hindari window.open ke blob/data yang memicu "Buka dengan" layar putih
         cleanup();
         if (navigator.share) {
           navigator.share({ title: fallbackName, text: fallbackText }).catch(() => {});
@@ -1745,26 +1738,6 @@
       onEvent('btn-print-stock-report', 'click', () => {
         executeStockReportPrint();
       });
-      onEvent('btn-save-stock-txt', 'click', () => {
-        const { reportText } = buildStockReportPayload();
-        const fileName = `laporan-stok-${todayKey()}`;
-        if (navigator.share) {
-          navigator.share({ title: fileName, text: reportText }).catch(() => {});
-          return;
-        }
-        try {
-          const blob = new Blob([reportText], { type: 'text/plain;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `${fileName}.txt`;
-          a.click();
-          URL.revokeObjectURL(url);
-          toast('Laporan disimpan (.txt).');
-        } catch {
-          toast('Gagal menyimpan teks laporan.');
-        }
-      });
       onEvent('btn-cancel-new-order', 'click', () => {
         const box = document.getElementById('new-order-item-box');
         if (box) box.classList.add('hidden');
@@ -1911,27 +1884,6 @@
         const text = buildReceiptText(activeReceipt);
         const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
         window.open(url, '_blank', 'noopener,noreferrer');
-      });
-
-      onEvent('btn-save-receipt-txt', 'click', () => {
-        if (!activeReceipt) return;
-        const text = buildReceiptText(activeReceipt);
-        if (navigator.share) {
-          navigator.share({ title: `Struk ${activeReceipt.id}`, text }).catch(() => {});
-          return;
-        }
-        try {
-          const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `struk-${activeReceipt.id}.txt`;
-          a.click();
-          URL.revokeObjectURL(url);
-          toast('Struk disimpan (.txt).');
-        } catch {
-          toast('Gagal menyimpan teks struk.');
-        }
       });
 
       onEvent('btn-print-receipt', 'click', () => {
