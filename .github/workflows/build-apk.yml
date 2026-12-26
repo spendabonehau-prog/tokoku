@@ -1,5 +1,4 @@
 name: Build TokoKu Android APK
-
 on:
 workflow_dispatch:
 push:
