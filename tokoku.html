@@ -895,175 +895,175 @@
           </div>
         `;
 
-        document.getElementById('modal-receipt')?.classList.remove('hidden');
-      }
-
-      function openProdModal(prodId) {
-        const prod = prodId ? products.find((p) => p.id === prodId) : null;
-        const setVal = (id, val) => {
-          const el = document.getElementById(id);
-          if (el) el.value = val;
-        };
-
-        setVal('prod-id', prod ? prod.id : '');
-        setVal('prod-name', prod ? prod.name || '' : '');
-        setVal('prod-cost', prod ? Number(prod.cost || 0) : '');
-        setVal('prod-price', prod ? Number(prod.price || 0) : '');
-        setVal('prod-stock', prod ? Number(prod.stock || 0) : '');
-        setVal('prod-unit', prod ? prod.unit || '' : '');
-        setVal('prod-emoji', prod ? prod.emoji || '📦' : '📦');
-        setVal('prod-grosir-label', prod?.wholesale ? prod.wholesale.label || '' : '');
-        setVal('prod-grosir-qty', prod?.wholesale ? prod.wholesale.qty || '' : '');
-        setVal('prod-grosir-price', prod?.wholesale ? prod.wholesale.price || '' : '');
-        pendingPhotoDataUrl = prod?.photo || '';
-
-        const titleEl = document.getElementById('modal-prod-title');
-        if (titleEl) titleEl.textContent = prod ? 'Edit Produk' : 'Tambah Produk';
-
-        syncProdUnitLabels();
-        document.getElementById('modal-produk')?.classList.remove('hidden');
-      }
-
-      function renderCart() {
-        const listEl = document.getElementById('cart-list');
-        const countEl = document.getElementById('cart-count');
-        const totalEl = document.getElementById('cart-total');
-        const cashBox = document.getElementById('cash-box');
-        const cashInput = document.getElementById('cash-input');
-        const changeEl = document.getElementById('cart-change');
-        const payInfoBox = document.getElementById('pay-info-box');
-
-        const total = cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
-        const count = cart.reduce((sum, item) => sum + Number(item.qty || 0), 0);
-
-        if (countEl) countEl.textContent = String(count);
-        if (totalEl) totalEl.textContent = rp(total);
-
-        if (listEl) {
-          if (!cart.length) {
-            listEl.innerHTML = '<div class="prod-meta" style="text-align:center;padding:18px 0;">Keranjang masih kosong.</div>';
-          } else {
-            listEl.innerHTML = cart.map((item) => `
-              <div class="cart-item">
-                <div style="min-width:0;flex:1;">
-                  <div class="prod-name">${esc(item.name)}</div>
-                  <div class="prod-meta">${esc(item.label || 'pcs')} • ${rp(item.price)}</div>
-                </div>
-                <div class="qty-box">
-                  <button type="button" class="qty-btn" data-dec="${esc(item.lineKey)}">−</button>
-                  <strong style="min-width:20px;text-align:center;">${item.qty}</strong>
-                  <button type="button" class="qty-btn" data-inc="${esc(item.lineKey)}">+</button>
-                  <button type="button" class="btn danger sm" data-rm="${esc(item.lineKey)}">&times;</button>
-                </div>
-              </div>
-            `).join('');
-
-            listEl.querySelectorAll('[data-dec]').forEach((btn) => {
-              btn.addEventListener('click', () => {
-                const idx = cart.findIndex((c) => c.lineKey === btn.dataset.dec);
-                if (idx < 0) return;
-                if (cart[idx].qty > 1) cart[idx].qty -= 1;
-                else cart.splice(idx, 1);
-                renderCart();
-              });
-            });
-
-            listEl.querySelectorAll('[data-inc]').forEach((btn) => {
-              btn.addEventListener('click', () => {
-                const item = cart.find((c) => c.lineKey === btn.dataset.inc);
-                if (!item) return;
-                const prod = products.find((p) => p.id === item.id);
-                const avail = Number(prod?.stock || 0);
-                const reserved = cart
-                  .filter((c) => c.id === item.id)
-                  .reduce((sum, c) => sum + Number(c.qty || 0) * Number(c.unitQty || 1), 0);
-                if (reserved + Number(item.unitQty || 1) > avail) {
-                  toast('Stok produk tidak mencukupi.');
-                  return;
-                }
-                item.qty += 1;
-                renderCart();
-              });
-            });
-
-            listEl.querySelectorAll('[data-rm]').forEach((btn) => {
-              btn.addEventListener('click', () => {
-                cart = cart.filter((c) => c.lineKey !== btn.dataset.rm);
-                renderCart();
-              });
-            });
-          }
-        }
-
-        if (cashBox) cashBox.classList.toggle('hidden', payMethod !== 'Tunai');
-        if (payMethod === 'Tunai' && cashInput && changeEl) {
-          const cashVal = Math.max(0, Number(cashInput.value || 0));
-          changeEl.textContent = rp(cashVal > total ? cashVal - total : 0);
-        }
-
-        if (payInfoBox) {
-          if (payMethod === 'QRIS') {
-            payInfoBox.innerHTML = store.qris
-              ? `<div style="font-weight:700;margin-bottom:6px;">Scan QRIS Toko</div><img src="${store.qris}" alt="QRIS" style="width:128px;height:128px;object-fit:contain;display:block;margin:0 auto;border-radius:8px;background:#fff;padding:4px;border:1px solid var(--line);" />`
-              : 'Belum ada gambar QRIS di Profil Toko.';
-            payInfoBox.classList.remove('hidden');
-          } else if (payMethod === 'Transfer') {
-            payInfoBox.innerHTML = store.bank
-              ? `<div style="font-weight:700;margin-bottom:2px;">Transfer Bank</div><div>${esc(store.bank)}</div>`
-              : 'Belum ada rekening transfer di Profil Toko.';
-            payInfoBox.classList.remove('hidden');
-          } else {
-            payInfoBox.classList.add('hidden');
-          }
-        }
-      }
-
-      function triggerSafePrint(htmlContent, styles, docTitle = 'STRUK') {
-        const printArea = document.getElementById('print-area');
-        if (printArea) {
-          printArea.innerHTML = `<style>${styles}</style>${htmlContent}`;
-        }
-
-        const safeTitle = String(docTitle || 'STRUK').trim() || 'STRUK';
-        const prevTitle = document.title;
-        document.title = safeTitle;
-
-        const docHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${esc(safeTitle)}</title><style>html,body{margin:0;padding:0;background:#fff;color:#0f172a;}@media print{html,body{margin:0;padding:0;}}${styles}</style></head><body>${htmlContent}</body></html>`;
-
-        const ua = navigator.userAgent || '';
-        const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
-        const isAndroidWebView = /Android/i.test(ua) && (/\bwv\b/i.test(ua) || /Version\/\d+\.\d+/i.test(ua) || !/Chrome\/|Firefox\/|Edg\/|OPR\//i.test(ua));
-
-        // Di HP / WebView / APK: langsung unduh file struk/laporan agar pasti tersimpan
+        // Di HP / WebView / APK: render ke canvas lalu unduh sebagai file PNG agar ringan dan langsung masuk Galeri/File
         if (isMobileDevice || isAndroidWebView) {
           try {
-            const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${safeTitle}.html`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 3000);
-            toast(`File ${safeTitle}.html diunduh.`);
+            const tx = activeReceipt;
+            const isReport = /^STRUK-LAPORAN-STOK/i.test(safeTitle);
+            const canvas = document.createElement('canvas');
+            const scale = 2;
+            const width = isReport ? 560 : 380;
+            const lines = [];
+
+            if (isReport) {
+              const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+              const storeAddr = String(store?.address ?? '').trim();
+              const outItems = products.filter((p) => Number(p.stock || 0) <= 0);
+              const lowItems = products.filter((p) => {
+                const s = Number(p.stock || 0);
+                return s > 0 && s <= 5;
+              });
+              lines.push({ text: storeName, size: 20, weight: '700', align: 'center' });
+              if (storeAddr) lines.push({ text: storeAddr, size: 13, weight: '400', align: 'center', color: '#475569' });
+              lines.push({ text: 'Laporan Stok Habis & Menipis', size: 13, weight: '600', align: 'center', color: '#475569' });
+              lines.push({ text: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }), size: 12, weight: '400', align: 'center', color: '#64748b' });
+              lines.push({ type: 'rule' });
+              lines.push({ text: `Barang Habis (${outItems.length})`, size: 14, weight: '700' });
+              if (!outItems.length) lines.push({ text: 'Tidak ada barang habis.', size: 12, color: '#64748b' });
+              outItems.forEach((p) => lines.push({ left: `${p.name} (${p.sku || '-'})`, right: `${Number(p.stock || 0)} ${p.unit || 'pcs'}`, size: 13 }));
+              lines.push({ gap: 8 });
+              lines.push({ text: `Stok Menipis <= 5 (${lowItems.length})`, size: 14, weight: '700' });
+              if (!lowItems.length) lines.push({ text: 'Tidak ada stok menipis.', size: 12, color: '#64748b' });
+              lowItems.forEach((p) => lines.push({ left: `${p.name} (${p.sku || '-'})`, right: `${Number(p.stock || 0)} ${p.unit || 'pcs'}`, size: 13 }));
+              lines.push({ gap: 8 });
+              lines.push({ text: `Pesanan Barang (${stockOrderItems.length})`, size: 14, weight: '700' });
+              if (!stockOrderItems.length) lines.push({ text: 'Belum ada pesanan tambahan.', size: 12, color: '#64748b' });
+              stockOrderItems.forEach((it) => lines.push({ left: `${it.name} (${it.sku || '-'})`, right: `${Number(it.qty || 0)} ${it.unit || 'pcs'}`, size: 13 }));
+            } else if (tx) {
+              const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+              const addr = String(store?.address ?? '').trim();
+              lines.push({ text: storeName, size: 20, weight: '700', align: 'center' });
+              if (addr) lines.push({ text: addr, size: 13, weight: '400', align: 'center', color: '#475569' });
+              lines.push({ text: `${tx.id} • ${tx.time || ''}`, size: 12, weight: '400', align: 'center', color: '#64748b' });
+              lines.push({ type: 'rule' });
+              (tx.items || []).forEach((i) => {
+                lines.push({
+                  left: `${i.name} (${i.qty}x ${i.label || 'pcs'})`,
+                  right: rp(Number(i.qty || 0) * Number(i.price || 0)),
+                  size: 13,
+                });
+              });
+              lines.push({ type: 'rule' });
+              lines.push({ left: 'Metode', right: tx.method || 'Tunai', size: 13 });
+              lines.push({ left: 'Status', right: tx.status === 'cancelled' ? 'Dibatalkan' : 'Lunas', size: 13 });
+              lines.push({ left: 'Total', right: rp(tx.total), size: 16, weight: '700' });
+            } else {
+              lines.push({ text: safeTitle, size: 16, weight: '700', align: 'center' });
+            }
+
+            const pad = 24;
+            let estHeight = pad * 2 + 24;
+            lines.forEach((ln) => {
+              if (ln.type === 'rule') estHeight += 20;
+              else if (ln.gap) estHeight += ln.gap;
+              else estHeight += (ln.size || 13) + 12;
+            });
+
+            canvas.width = width * scale;
+            canvas.height = estHeight * scale;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('canvas context unavailable');
+
+            ctx.scale(scale, scale);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, estHeight);
+
+            let y = pad + 14;
+            const wrapText = (text, maxW) => {
+              const words = String(text || '').split(/\s+/);
+              const out = [];
+              let cur = '';
+              words.forEach((w) => {
+                const next = cur ? `${cur} ${w}` : w;
+                if (ctx.measureText(next).width > maxW && cur) {
+                  out.push(cur);
+                  cur = w;
+                } else {
+                  cur = next;
+                }
+              });
+              if (cur) out.push(cur);
+              return out.length ? out : [''];
+            };
+
+            lines.forEach((ln) => {
+              if (ln.type === 'rule') {
+                ctx.save();
+                ctx.setLineDash([5, 5]);
+                ctx.strokeStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.moveTo(pad, y - 4);
+                ctx.lineTo(width - pad, y - 4);
+                ctx.stroke();
+                ctx.restore();
+                y += 14;
+                return;
+              }
+              if (ln.gap) {
+                y += ln.gap;
+                return;
+              }
+              const sz = ln.size || 13;
+              const wt = ln.weight || '500';
+              ctx.font = `${wt} ${sz}px Inter, Arial, sans-serif`;
+              ctx.fillStyle = ln.color || '#0f172a';
+
+              if (ln.left !== undefined || ln.right !== undefined) {
+                const rightTxt = String(ln.right || '');
+                const rightW = ctx.measureText(rightTxt).width;
+                const leftMaxW = Math.max(80, width - pad * 2 - rightW - 14);
+                const leftLines = wrapText(ln.left || '', leftMaxW);
+                ctx.textAlign = 'left';
+                leftLines.forEach((tl, idx) => {
+                  ctx.fillText(tl, pad, y + idx * (sz + 4));
+                });
+                ctx.textAlign = 'right';
+                ctx.fillText(rightTxt, width - pad, y);
+                y += Math.max(leftLines.length * (sz + 4), sz + 8);
+              } else {
+                const align = ln.align || 'left';
+                ctx.textAlign = align;
+                const x = align === 'center' ? width / 2 : pad;
+                const wrapped = wrapText(ln.text || '', width - pad * 2);
+                wrapped.forEach((tl) => {
+                  ctx.fillText(tl, x, y);
+                  y += sz + 6;
+                });
+              }
+            });
+
+            const finishDownload = (blob) => {
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `${safeTitle}.png`;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 4000);
+              toast(`Gambar ${safeTitle}.png diunduh.`);
+            };
+
+            if (canvas.toBlob) {
+              canvas.toBlob((blob) => {
+                if (blob) finishDownload(blob);
+                else toast('Gagal membuat gambar struk.');
+              }, 'image/png');
+            } else {
+              const dataUrl = canvas.toDataURL('image/png');
+              const a = document.createElement('a');
+              a.href = dataUrl;
+              a.download = `${safeTitle}.png`;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              toast(`Gambar ${safeTitle}.png diunduh.`);
+            }
             return;
           } catch {
-            try {
-              document.body.classList.add('printing');
-              window.focus();
-              window.print();
-              setTimeout(() => {
-                document.body.classList.remove('printing');
-                document.title = prevTitle;
-              }, 15000);
-              return;
-            } catch {
-              document.body.classList.remove('printing');
-              document.title = prevTitle;
-              toast('Gagal mengunduh/mencetak file di HP.');
-              return;
-            }
+            document.title = prevTitle;
+            toast('Gagal membuat file gambar struk di HP.');
+            return;
           }
         }
 
@@ -1436,6 +1436,98 @@
         });
 
         renderSearchSuggest();
+      }
+
+      // Merender daftar item di keranjang, total, metode pembayaran, dan kembalian
+      function renderCart() {
+        const listEl = document.getElementById('cart-list');
+        const countEl = document.getElementById('cart-count');
+        const totalEl = document.getElementById('cart-total');
+        const cashBox = document.getElementById('cash-box');
+        const payInfoBox = document.getElementById('pay-info-box');
+        const cashInput = document.getElementById('cash-input');
+        const changeEl = document.getElementById('cart-change');
+
+        const totalQty = cart.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+        const totalPrice = cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
+
+        if (countEl) countEl.textContent = String(totalQty);
+        if (totalEl) totalEl.textContent = rp(totalPrice);
+
+        if (listEl) {
+          if (!cart.length) {
+            listEl.innerHTML = '<div class="prod-meta" style="text-align:center;padding:18px 8px;">Keranjang masih kosong.</div>';
+          } else {
+            listEl.innerHTML = cart.map((item) => `
+              <div class="cart-item">
+                <div style="min-width:0;flex:1;">
+                  <div class="prod-name">${esc(item.name)}</div>
+                  <div class="prod-meta">${item.qty}x ${esc(item.label || 'pcs')} • ${rp(Number(item.price || 0) * Number(item.qty || 0))}</div>
+                </div>
+                <div class="qty-box">
+                  <button type="button" class="qty-btn" data-cart-dec="${esc(item.lineKey)}">-</button>
+                  <strong style="min-width:18px;text-align:center;font-size:12px;">${item.qty}</strong>
+                  <button type="button" class="qty-btn" data-cart-inc="${esc(item.lineKey)}">+</button>
+                </div>
+              </div>
+            `).join('');
+
+            listEl.querySelectorAll('[data-cart-dec]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const key = btn.dataset.cartDec;
+                const idx = cart.findIndex((c) => c.lineKey === key);
+                if (idx < 0) return;
+                if (cart[idx].qty > 1) cart[idx].qty -= 1;
+                else cart.splice(idx, 1);
+                renderCart();
+              });
+            });
+
+            listEl.querySelectorAll('[data-cart-inc]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const key = btn.dataset.cartInc;
+                const item = cart.find((c) => c.lineKey === key);
+                if (!item) return;
+                const prod = products.find((p) => p.id === item.id);
+                const stock = Number(prod?.stock || 0);
+                const reserved = cart
+                  .filter((c) => c.id === item.id)
+                  .reduce((sum, c) => sum + Number(c.qty || 0) * Number(c.unitQty || 1), 0);
+                const unitQty = Number(item.unitQty || 1);
+                if (!prod || reserved + unitQty > stock) {
+                  toast(`Stok ${item.name} tidak mencukupi.`);
+                  return;
+                }
+                item.qty += 1;
+                renderCart();
+              });
+            });
+          }
+        }
+
+        if (payMethod === 'Tunai') {
+          cashBox?.classList.remove('hidden');
+          payInfoBox?.classList.add('hidden');
+          const cashVal = Math.max(0, Number(cashInput?.value || 0));
+          if (changeEl) changeEl.textContent = rp(Math.max(0, cashVal - totalPrice));
+        } else if (payMethod === 'QRIS') {
+          cashBox?.classList.add('hidden');
+          if (payInfoBox) {
+            payInfoBox.innerHTML = store?.qris
+              ? `<div style="font-weight:700;margin-bottom:6px;">Scan QRIS Toko</div><img src="${store.qris}" alt="QRIS Toko" style="max-width:160px;width:100%;border-radius:8px;display:block;" />`
+              : 'Pembayaran QRIS dipilih. Upload QRIS di menu <strong>Profil Toko</strong> jika ingin menampilkannya.';
+            payInfoBox.classList.remove('hidden');
+          }
+        } else {
+          cashBox?.classList.add('hidden');
+          if (payInfoBox) {
+            const bankText = String(store?.bank || '').trim();
+            payInfoBox.innerHTML = bankText
+              ? `<strong>Transfer Bank:</strong><br/>${esc(bankText)}`
+              : 'Pembayaran Transfer dipilih. Isi rekening di menu <strong>Profil Toko</strong>.';
+            payInfoBox.classList.remove('hidden');
+          }
+        }
       }
 
       function renderProducts() {
