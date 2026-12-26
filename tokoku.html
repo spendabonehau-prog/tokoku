@@ -161,7 +161,7 @@
       border: 1px solid var(--line);
       border-radius: 12px;
       box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14);
-      max-height: 280px;
+      max-height: 260px;
       overflow-y: auto;
     }
     .search-suggest-item {
@@ -171,51 +171,15 @@
       gap: 10px;
       padding: 8px 10px;
       border-bottom: 1px solid var(--line);
+      text-align: left;
+      width: 100%;
     }
     .search-suggest-item:last-child { border-bottom: 0; }
-    .search-suggest-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      flex: 1;
-      flex-wrap: wrap;
-    }
-    .search-suggest-pick {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      flex: 1 1 160px;
-      text-align: left;
-    }
     .search-suggest-actions {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      justify-content: flex-start;
       gap: 6px;
-    }
-    .search-suggest-price {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
       flex-shrink: 0;
-    }
-    @media (max-width: 640px) {
-      .search-suggest { max-height: 220px; }
-      .search-suggest-item {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 6px;
-      }
-      .search-suggest-price {
-        flex-direction: row-reverse;
-        justify-content: space-between;
-        align-items: center;
-        padding-top: 2px;
-      }
     }
     .cats { display: flex; flex-wrap: wrap; gap: 6px; }
     .cat-btn {
@@ -1329,35 +1293,28 @@
         box.innerHTML = matches.map((p) => {
           const out = Number(p.stock || 0) <= 0;
           const hasWholesale = p.wholesale && Number(p.wholesale.qty || 0) > 0;
-          const wholesaleBtn = hasWholesale
-            ? `<button type="button" class="grosir-btn" style="width:auto;margin-top:0;padding:5px 8px;font-size:11px;white-space:nowrap;" data-suggest-grosir="${esc(p.id)}" ${out ? 'disabled' : ''}>+ ${esc(p.wholesale.label || `Paket ${p.wholesale.qty}`)} (${rp(p.wholesale.price)})</button>`
-            : '';
           return `
             <div class="search-suggest-item">
-              <div class="search-suggest-left">
-                <button type="button" class="search-suggest-pick" data-suggest-pick="${esc(p.id)}">
-                  <span style="font-size:18px;">${esc(p.emoji || '📦')}</span>
-                  <span style="min-width:0;">
-                    <div class="prod-name">${esc(p.name)}</div>
-                    <div class="prod-meta">${esc(p.sku || '-')} • Stok ${Number(p.stock || 0)} ${esc(p.unit || 'pcs')}${hasWholesale ? ` • Grosir: ${esc(p.wholesale.label || `Paket ${p.wholesale.qty}`)} ${rp(p.wholesale.price)}` : ''}</div>
-                  </span>
-                </button>
+              <div class="search-suggest-actions">
+                <button type="button" class="btn primary sm" data-suggest-retail="${esc(p.id)}" ${out ? 'disabled' : ''}>+ Keranjang</button>
+                ${hasWholesale ? `<button type="button" class="grosir-btn" style="width:auto;margin-top:0;padding:5px 8px;" data-suggest-grosir="${esc(p.id)}" ${out ? 'disabled' : ''}>${esc(p.wholesale.label || `Paket ${p.wholesale.qty}`)}</button>` : ''}
               </div>
-              <div class="search-suggest-price">
-                <strong class="price">${rp(p.price)}</strong>
-                <div class="search-suggest-actions">
-                  <button type="button" class="btn primary sm" style="white-space:nowrap;" data-suggest-cart="${esc(p.id)}" ${out ? 'disabled' : ''}>+ Keranjang</button>
-                  ${wholesaleBtn}
-                </div>
-              </div>
+              <span style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+                <span style="font-size:18px;">${esc(p.emoji || '📦')}</span>
+                <span style="min-width:0;">
+                  <div class="prod-name">${esc(p.name)}</div>
+                  <div class="prod-meta">${esc(p.sku || '-')} • Stok ${Number(p.stock || 0)} ${esc(p.unit || 'pcs')}</div>
+                </span>
+              </span>
+              <strong class="price">${rp(p.price)}</strong>
             </div>
           `;
         }).join('');
 
-        box.querySelectorAll('[data-suggest-cart]').forEach((btn) => {
+        box.querySelectorAll('[data-suggest-retail]').forEach((btn) => {
           btn.addEventListener('mousedown', (e) => {
             e.preventDefault();
-            addToCart(btn.dataset.suggestCart, 'retail');
+            addToCart(btn.dataset.suggestRetail, 'retail');
             query = '';
             input.value = '';
             box.classList.add('hidden');
@@ -1375,18 +1332,6 @@
             box.classList.add('hidden');
             renderCatalog();
             toast('Paket grosir ditambahkan ke keranjang.');
-          });
-        });
-
-        box.querySelectorAll('[data-suggest-pick]').forEach((btn) => {
-          btn.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            const prod = products.find((x) => x.id === btn.dataset.suggestPick);
-            if (!prod) return;
-            query = prod.name;
-            input.value = prod.name;
-            box.classList.add('hidden');
-            renderCatalog();
           });
         });
 
@@ -1672,6 +1617,19 @@
       onEvent('btn-add-produk', 'click', () => openProdModal(null));
       onEvent('close-modal-prod', 'click', closeProductModal);
       onEvent('cancel-modal-prod', 'click', closeProductModal);
+
+      const searchInput = document.getElementById('search-input');
+      const searchSuggest = document.getElementById('search-suggest');
+      onEvent(searchInput, 'input', (e) => {
+        query = String(e.target?.value || '');
+        renderCatalog();
+      });
+      onEvent(searchInput, 'focus', () => {
+        renderSearchSuggest();
+      });
+      onEvent(searchInput, 'blur', () => {
+        setTimeout(() => searchSuggest?.classList.add('hidden'), 120);
+      });
 
       let activeTab = 'kasir';
       function switchTab(tab) {
