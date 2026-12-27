@@ -89,6 +89,13 @@
       .hdr-toggle-btn { display: inline-flex; align-items: center; gap: 6px; }
       body.header-collapsed header { display: none; }
       body.header-collapsed .hdr-reopen-btn { display: inline-flex; align-items: center; gap: 6px; }
+      /* Sembunyikan kartu statistik ringkasan di HP agar ruang fokus ke kasir */
+      .stats { display: none !important; }
+      /* Di HP, tombol aksi struk & laporan cukup Kirim dan Tutup */
+      #modal-receipt #btn-print-receipt,
+      #modal-receipt #receipt-png-preview > div:last-child,
+      #modal-stock-report #btn-print-stock-report,
+      #modal-product-report #btn-print-product-report { display: none !important; }
     }
     .btn {
       padding: 8px 12px;
@@ -399,7 +406,7 @@
 
     <section id="view-kasir" class="kasir-grid">
       <div>
-        <div class="card" style="margin-bottom: 12px;">
+        <div class="card" style="margin-bottom: 12px; background: #fef9c3; border-color: #eab308;">
           <div class="toolbar">
             <div class="search-wrap">
               <input type="text" id="search-input" class="input" autocomplete="off" placeholder="Cari nama produk atau SKU..." />
@@ -454,7 +461,10 @@
           <strong>Daftar Produk &amp; Stok</strong>
           <div class="prod-meta">Kelola nama produk, modal, harga jual, dan stok.</div>
         </div>
-        <button type="button" class="btn primary" id="btn-add-produk">+ Tambah Produk</button>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <button type="button" class="btn outline" id="btn-print-products">Cetak Daftar Produk</button>
+          <button type="button" class="btn primary" id="btn-add-produk">+ Tambah Produk</button>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -605,7 +615,7 @@
       </div>
       <div id="receipt-body"></div>
       <div class="modal-foot">
-        <button type="button" class="btn outline" id="btn-wa-receipt">Kirim ke WA</button>
+        <button type="button" class="btn outline" id="btn-wa-receipt">Kirim</button>
         <button type="button" class="btn primary" id="btn-print-receipt">Cetak</button>
         <button type="button" class="btn outline" id="done-modal-receipt">Tutup</button>
       </div>
@@ -619,6 +629,12 @@
         <button type="button" id="close-modal-stock-report">&times;</button>
       </div>
       <div id="stock-report-body"></div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px;">
+        <span class="prod-meta" style="font-weight: 600;">Mode:</span>
+        <button type="button" class="cat-btn active" data-stock-mode="all">Semua</button>
+        <button type="button" class="cat-btn" data-stock-mode="products">Daftar Produk</button>
+        <button type="button" class="cat-btn" data-stock-mode="orders">Daftar Pesanan</button>
+      </div>
       <div style="border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
           <strong style="font-size: 13px;">Daftar Pesanan Barang Baru</strong>
@@ -660,8 +676,70 @@
         <div id="stock-order-list" style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto;"></div>
       </div>
       <div class="modal-foot">
+        <button type="button" class="btn outline" id="btn-wa-stock-report">Kirim</button>
         <button type="button" class="btn primary" id="btn-print-stock-report">Cetak Laporan</button>
         <button type="button" class="btn outline" id="done-modal-stock-report">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modal-product-report">
+    <div class="modal" style="max-width: 640px;">
+      <div class="modal-hdr">
+        <strong>Pratinjau Daftar Produk</strong>
+        <button type="button" id="close-modal-product-report">&times;</button>
+      </div>
+      <div id="product-report-body"></div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px;">
+        <span class="prod-meta" style="font-weight: 600;">Mode:</span>
+        <button type="button" class="cat-btn active" data-prod-report-mode="all">Semua</button>
+        <button type="button" class="cat-btn" data-prod-report-mode="products">Daftar Produk</button>
+        <button type="button" class="cat-btn" data-prod-report-mode="orders">Daftar Pesanan</button>
+      </div>
+      <div style="border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+          <strong style="font-size: 13px;">Buat Pesanan Barang (Tambah Produk)</strong>
+          <button type="button" class="btn outline sm" id="btn-toggle-prod-report-order">+ Tambah Produk</button>
+        </div>
+        <div id="prod-report-order-box" class="hidden" style="background: var(--surface-alt); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px;">
+          <div class="form-grid" style="gap: 8px;">
+            <div class="full">
+              <label class="lbl" for="prod-report-order-name">Nama Produk Pesanan</label>
+              <input type="text" id="prod-report-order-name" class="input" placeholder="Contoh: Gula Pasir 1kg" />
+            </div>
+            <div>
+              <label class="lbl" for="prod-report-order-unit">Satuan</label>
+              <input type="text" id="prod-report-order-unit" class="input" placeholder="Contoh: kg / pcs" />
+            </div>
+            <div>
+              <label class="lbl" for="prod-report-order-qty">Qty Pesan</label>
+              <input type="number" id="prod-report-order-qty" class="input" min="1" step="any" value="1" />
+            </div>
+            <div>
+              <label class="lbl" for="prod-report-order-cost">Perkiraan Modal (Opsional)</label>
+              <input type="number" id="prod-report-order-cost" class="input" min="0" step="any" placeholder="0" />
+            </div>
+            <div>
+              <label class="lbl" for="prod-report-order-price">Perkiraan Harga Jual (Opsional)</label>
+              <input type="number" id="prod-report-order-price" class="input" min="0" step="any" placeholder="0" />
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px;">
+            <button type="button" class="btn outline sm" id="btn-cancel-prod-report-order">Batal</button>
+            <button type="button" class="btn primary sm" id="btn-save-prod-report-order">Masukkan ke Pesanan</button>
+          </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+          <select id="prod-report-select" class="input" style="flex: 1 1 200px;"></select>
+          <input type="number" id="prod-report-qty" class="input" min="1" step="any" value="1" style="width: 96px;" placeholder="Qty" />
+          <button type="button" class="btn primary sm" id="btn-add-prod-report-order">Tambah ke Pesanan</button>
+        </div>
+        <div id="prod-report-order-list" style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto;"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn outline" id="btn-wa-product-report">Kirim</button>
+        <button type="button" class="btn primary" id="btn-print-product-report">Cetak</button>
+        <button type="button" class="btn outline" id="done-modal-product-report">Tutup</button>
       </div>
     </div>
   </div>
@@ -788,6 +866,169 @@
         document.getElementById('modal-produk')?.classList.add('hidden');
       }
 
+      function formatStoreName(name) {
+        const cleaned = String(name || '').trim();
+        return cleaned || DEFAULT_STORE.name;
+      }
+
+      function generateAutoSku(category, name, id) {
+        const catCode = String(category || 'PRD').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'PRD';
+        const nameCode = String(name || 'ITEM').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'ITM';
+        const suffix = String(id || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase() || '0001';
+        return `${catCode}-${nameCode}-${suffix}`;
+      }
+
+      function renderHeader() {
+        const name = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+        const addr = String(store?.address ?? '').trim();
+        const hdrName = document.getElementById('hdr-store');
+        const hdrMeta = document.getElementById('hdr-meta');
+        if (hdrName) hdrName.textContent = name;
+        if (hdrMeta) hdrMeta.textContent = `${addr || 'Kasir Offline'} • Kasir Offline`;
+        document.title = `${name} — Kasir POS`;
+      }
+
+      function renderStats() {
+        const today = todayKey();
+        const paidToday = history.filter((t) => t.status !== 'cancelled' && (!t.dateKey || t.dateKey === today));
+        const omzet = paidToday.reduce((sum, t) => sum + Number(t.total || 0), 0);
+        const laba = paidToday.reduce((sum, t) => sum + Number(t.profit || 0), 0);
+        const txCount = paidToday.length;
+        const itemsCount = paidToday.reduce((sum, t) => (
+          sum + (t.items || []).reduce((acc, i) => acc + Number(i.qty || 0) * Number(i.unitQty || 1), 0)
+        ), 0);
+
+        const elOmzet = document.getElementById('st-omzet');
+        const elLaba = document.getElementById('st-laba');
+        const elTx = document.getElementById('st-tx');
+        const elItems = document.getElementById('st-items');
+        if (elOmzet) elOmzet.textContent = rp(omzet);
+        if (elLaba) elLaba.textContent = rp(laba);
+        if (elTx) elTx.textContent = String(txCount);
+        if (elItems) elItems.textContent = String(itemsCount);
+      }
+
+      function renderCategories() {
+        const catList = document.getElementById('cat-list');
+        if (!catList) return;
+        const cats = ['Semua', ...new Set(products.map((p) => (p.category || 'Umum').trim() || 'Umum'))];
+        if (!cats.includes(category)) category = 'Semua';
+        catList.innerHTML = cats.map((c) => (
+          `<button type="button" class="cat-btn ${c === category ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`
+        )).join('');
+        catList.querySelectorAll('[data-cat]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            category = btn.dataset.cat || 'Semua';
+            renderCategories();
+            renderCatalog();
+          });
+        });
+      }
+
+      function openProdModal(prodId) {
+        const modal = document.getElementById('modal-produk');
+        if (!modal) return;
+        const prod = prodId ? products.find((p) => p.id === prodId) : null;
+        document.getElementById('modal-prod-title').textContent = prod ? 'Edit Produk' : 'Tambah Produk';
+        document.getElementById('prod-id').value = prod?.id || '';
+        document.getElementById('prod-name').value = prod?.name || '';
+        document.getElementById('prod-cost').value = prod ? String(Number(prod.cost || 0)) : '0';
+        document.getElementById('prod-price').value = prod ? String(Number(prod.price || 0)) : '';
+        document.getElementById('prod-stock').value = prod ? String(Number(prod.stock || 0)) : '0';
+        document.getElementById('prod-unit').value = prod?.unit || 'pcs';
+        document.getElementById('prod-emoji').value = prod?.emoji || '📦';
+        document.getElementById('prod-grosir-label').value = prod?.wholesale?.label || '';
+        document.getElementById('prod-grosir-qty').value = prod?.wholesale?.qty ? String(prod.wholesale.qty) : '';
+        document.getElementById('prod-grosir-price').value = prod?.wholesale?.price ? String(prod.wholesale.price) : '';
+        pendingPhotoDataUrl = prod?.photo || '';
+        syncProdUnitLabels();
+        modal.classList.remove('hidden');
+      }
+
+      function openReceipt(tx) {
+        activeReceipt = tx;
+        const body = document.getElementById('receipt-body');
+        if (!body) return;
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+        const storeAddr = String(store?.address ?? '').trim();
+        const itemsHtml = (tx.items || []).map((i) => `
+          <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px;">
+            <div>
+              <strong>${esc(i.name)}</strong>
+              <div class="prod-meta">${Number(i.qty || 0)}x ${esc(i.label || 'pcs')} @ ${rp(i.price)}</div>
+            </div>
+            <strong>${rp(Number(i.qty || 0) * Number(i.price || 0))}</strong>
+          </div>
+        `).join('');
+
+        body.innerHTML = `
+          <div>
+            <div style="text-align:center;border-bottom:1px dashed var(--line);padding-bottom:10px;margin-bottom:10px;">
+              <div style="font-size:16px;font-weight:700;">${esc(storeName)}</div>
+              ${storeAddr ? `<div class="prod-meta">${esc(storeAddr)}</div>` : ''}
+              <div class="prod-meta">${esc(tx.id)} • ${esc(tx.time || '')}</div>
+            </div>
+            <div>${itemsHtml || '<div class="prod-meta">Tidak ada item.</div>'}</div>
+            <div style="margin-top:10px;padding-top:6px;border-top:1px dashed var(--line);">
+              <div class="summary-row"><span>Metode</span><strong>${esc(tx.method || 'Tunai')}</strong></div>
+              <div class="summary-row"><span>Status</span><strong>${tx.status === 'cancelled' ? 'Dibatalkan' : 'Lunas'}</strong></div>
+              ${tx.method === 'Tunai' ? `
+                <div class="summary-row"><span>Uang Diterima</span><strong>${rp(tx.cash)}</strong></div>
+                <div class="summary-row"><span>Kembalian</span><strong>${rp(tx.change)}</strong></div>
+              ` : ''}
+              <div class="summary-row" style="font-size:16px;"><span>Total</span><strong>${rp(tx.total)}</strong></div>
+            </div>
+          </div>
+        `;
+        document.getElementById('modal-receipt')?.classList.remove('hidden');
+      }
+
+      function buildReceiptCanvas(tx) {
+        try {
+          const canvas = document.createElement('canvas');
+          const lines = buildReceiptText(tx).split('\n');
+          canvas.width = 520;
+          canvas.height = Math.max(220, lines.length * 28 + 48);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return null;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '18px "Inter", Arial, sans-serif';
+          lines.forEach((line, idx) => {
+            ctx.fillText(line, 24, 36 + idx * 28);
+          });
+          return canvas;
+        } catch {
+          return null;
+        }
+      }
+
+      function triggerSafePrint(html, styles, title) {
+        const printArea = document.getElementById('print-area');
+        if (!printArea) return;
+        const prevTitle = document.title;
+        if (title) document.title = title;
+        printArea.innerHTML = `<style>${styles || ''}</style>${html || ''}`;
+        document.body.classList.add('printing');
+        let cleaned = false;
+        const cleanup = () => {
+          if (cleaned) return;
+          cleaned = true;
+          document.body.classList.remove('printing');
+          printArea.innerHTML = '';
+          document.title = prevTitle;
+        };
+        window.addEventListener('afterprint', cleanup, { once: true });
+        try {
+          window.print();
+          // Beberapa browser desktop tidak memicu afterprint saat dialog ditutup/dibatalkan
+          setTimeout(cleanup, 400);
+        } catch {
+          cleanup();
+        }
+      }
+
       let store = { ...DEFAULT_STORE, ...load(KEYS.store, DEFAULT_STORE) };
       let products = load(KEYS.products, DEFAULT_PRODUCTS);
       let history = load(KEYS.history, []);
@@ -800,410 +1041,12 @@
       let pendingPhotoDataUrl = '';
       let stockOrderItems = [];
       let pendingRestoreData = null;
+      let stockReportMode = 'all';
+      let productReportMode = 'all';
 
-      function generateAutoSku(category, _name, excludeId = '') {
-        const catPrefix = String(category || 'PRD')
-          .replace(/[^a-zA-Z0-9]/g, '')
-          .slice(0, 3)
-          .toUpperCase()
-          .padEnd(3, 'X');
-        const normalizedCat = String(category || 'Umum').trim().toLowerCase();
-        const prefixWithDash = `${catPrefix}-`;
-        const usedSkus = new Set(
-          products
-            .filter((p) => p.id !== excludeId)
-            .map((p) => String(p.sku || '').trim().toUpperCase())
-            .filter(Boolean)
-        );
-        let maxSeq = 0;
-        products
-          .filter((p) => p.id !== excludeId && String(p.category || 'Umum').trim().toLowerCase() === normalizedCat)
-          .forEach((p) => {
-            const sku = String(p.sku || '').trim().toUpperCase();
-            const match = sku.match(/^(?:[A-Z0-9]{3})-(\d+)$/);
-            if (match && sku.startsWith(prefixWithDash)) {
-              maxSeq = Math.max(maxSeq, Number(match[1]));
-            }
-          });
-        let nextSeq = maxSeq + 1;
-        let candidate = `${prefixWithDash}${String(nextSeq).padStart(3, '0')}`;
-        while (usedSkus.has(candidate)) {
-          nextSeq += 1;
-          candidate = `${prefixWithDash}${String(nextSeq).padStart(3, '0')}`;
-        }
-        return candidate;
-      }
-
-      function formatStoreName(rawName) {
-        const cleaned = String(rawName || '').trim();
-        if (!cleaned) return DEFAULT_STORE.name;
-        if (/^tokoku\s*-\s*/i.test(cleaned)) {
-          const suffix = cleaned.replace(/^tokoku\s*-\s*/i, '').trim();
-          return suffix ? `${DEFAULT_STORE.name} - ${suffix}` : DEFAULT_STORE.name;
-        }
-        if (/^tokoku$/i.test(cleaned)) {
-          return DEFAULT_STORE.name;
-        }
-        return `${DEFAULT_STORE.name} - ${cleaned}`;
-      }
-
-      function openReceipt(tx) {
-        if (!tx) return;
-        activeReceipt = tx;
-        const body = document.getElementById('receipt-body');
-        if (!body) return;
-
-        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
-        const addr = String(store?.address ?? '').trim();
-        const itemsHtml = (tx.items || [])
-          .map((item) => {
-            const qty = Number(item.qty || 0);
-            const price = Number(item.price || 0);
-            return `
-              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px dashed var(--line);">
-                <span>${esc(item.name)} (${qty}x ${esc(item.label || 'pcs')})</span>
-                <strong style="white-space:nowrap;">${rp(qty * price)}</strong>
-              </div>
-            `;
-          })
-          .join('');
-
-        body.innerHTML = `
-          <div style="text-align:center;border-bottom:1px dashed var(--line);padding-bottom:10px;margin-bottom:10px;">
-            <div style="font-size:16px;font-weight:700;">${esc(storeName)}</div>
-            ${addr ? `<div class="prod-meta">${esc(addr)}</div>` : ''}
-            <div class="prod-meta">${esc(tx.id)} • ${esc(tx.time || '')}</div>
-          </div>
-          <div style="font-size:13px;">${itemsHtml || '<div class="prod-meta">Tidak ada item.</div>'}</div>
-          <div style="margin-top:10px;font-size:13px;">
-            <div class="summary-row"><span>Metode</span><strong>${esc(tx.method || 'Tunai')}</strong></div>
-            <div class="summary-row"><span>Status</span><strong>${tx.status === 'cancelled' ? 'Dibatalkan' : 'Lunas'}</strong></div>
-            <div class="summary-row" style="font-size:15px;"><span>Total</span><strong style="white-space:nowrap;">${rp(tx.total)}</strong></div>
-          </div>
-        `;
-
-        document.getElementById('modal-receipt')?.classList.remove('hidden');
-      }
-      function triggerSafePrint(bodyHtml, stylesText = '', docTitle = 'STRUK') {
-        const ua = String(navigator.userAgent || '');
-        const isAndroidWebView = /\bwv\b|;\s*wv\)|Version\/[\d.]+.*Chrome\/[\d.]+ Mobile/i.test(ua);
-        const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
-        const safeTitle = String(docTitle || 'STRUK').replace(/[^a-zA-Z0-9_-]/g, '') || 'STRUK';
-        const prevTitle = document.title;
-        document.title = safeTitle;
-
-        if (isMobileDevice || isAndroidWebView) {
-          try {
-            const tx = activeReceipt;
-            const isReport = /^STRUK-LAPORAN-STOK/i.test(safeTitle);
-            const canvas = document.createElement('canvas');
-            const scale = 2;
-            const width = isReport ? 560 : 380;
-            const lines = [];
-
-            if (isReport) {
-              const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
-              const storeAddr = String(store?.address ?? '').trim();
-              const outItems = products.filter((p) => Number(p.stock || 0) <= 0);
-              const lowItems = products.filter((p) => {
-                const s = Number(p.stock || 0);
-                return s > 0 && s <= 5;
-              });
-              lines.push({ text: storeName, size: 20, weight: '700', align: 'center' });
-              if (storeAddr) lines.push({ text: storeAddr, size: 13, weight: '400', align: 'center', color: '#475569' });
-              lines.push({ text: 'Laporan Stok Habis & Menipis', size: 13, weight: '600', align: 'center', color: '#475569' });
-              lines.push({ text: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }), size: 12, weight: '400', align: 'center', color: '#64748b' });
-              lines.push({ type: 'rule' });
-              lines.push({ text: `Barang Habis (${outItems.length})`, size: 14, weight: '700' });
-              if (!outItems.length) lines.push({ text: 'Tidak ada barang habis.', size: 12, color: '#64748b' });
-              outItems.forEach((p) => lines.push({ left: `${p.name} (${p.sku || '-'})`, right: `${Number(p.stock || 0)} ${p.unit || 'pcs'}`, size: 13 }));
-              lines.push({ gap: 8 });
-              lines.push({ text: `Stok Menipis <= 5 (${lowItems.length})`, size: 14, weight: '700' });
-              if (!lowItems.length) lines.push({ text: 'Tidak ada stok menipis.', size: 12, color: '#64748b' });
-              lowItems.forEach((p) => lines.push({ left: `${p.name} (${p.sku || '-'})`, right: `${Number(p.stock || 0)} ${p.unit || 'pcs'}`, size: 13 }));
-              lines.push({ gap: 8 });
-              lines.push({ text: `Pesanan Barang (${stockOrderItems.length})`, size: 14, weight: '700' });
-              if (!stockOrderItems.length) lines.push({ text: 'Belum ada pesanan tambahan.', size: 12, color: '#64748b' });
-              stockOrderItems.forEach((it) => lines.push({ left: `${it.name} (${it.sku || '-'})`, right: `${Number(it.qty || 0)} ${it.unit || 'pcs'}`, size: 13 }));
-            } else if (tx) {
-              const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
-              const addr = String(store?.address ?? '').trim();
-              lines.push({ text: storeName, size: 20, weight: '700', align: 'center' });
-              if (addr) lines.push({ text: addr, size: 13, weight: '400', align: 'center', color: '#475569' });
-              lines.push({ text: `${tx.id} • ${tx.time || ''}`, size: 12, weight: '400', align: 'center', color: '#64748b' });
-              lines.push({ type: 'rule' });
-              (tx.items || []).forEach((i) => {
-                lines.push({
-                  left: `${i.name} (${i.qty}x ${i.label || 'pcs'})`,
-                  right: rp(Number(i.qty || 0) * Number(i.price || 0)),
-                  size: 13,
-                });
-              });
-              lines.push({ type: 'rule' });
-              lines.push({ left: 'Metode', right: tx.method || 'Tunai', size: 13 });
-              lines.push({ left: 'Status', right: tx.status === 'cancelled' ? 'Dibatalkan' : 'Lunas', size: 13 });
-              lines.push({ left: 'Total', right: rp(tx.total), size: 16, weight: '700' });
-            } else {
-              lines.push({ text: safeTitle, size: 16, weight: '700', align: 'center' });
-            }
-
-            const pad = 24;
-            let estHeight = pad * 2 + 24;
-            lines.forEach((ln) => {
-              if (ln.type === 'rule') estHeight += 20;
-              else if (ln.gap) estHeight += ln.gap;
-              else estHeight += (ln.size || 13) + 12;
-            });
-
-            canvas.width = width * scale;
-            canvas.height = estHeight * scale;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) throw new Error('canvas context unavailable');
-
-            ctx.scale(scale, scale);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, width, estHeight);
-
-            let y = pad + 14;
-            const wrapText = (text, maxW) => {
-              const words = String(text || '').split(/\s+/);
-              const out = [];
-              let cur = '';
-              words.forEach((w) => {
-                const next = cur ? `${cur} ${w}` : w;
-                if (ctx.measureText(next).width > maxW && cur) {
-                  out.push(cur);
-                  cur = w;
-                } else {
-                  cur = next;
-                }
-              });
-              if (cur) out.push(cur);
-              return out.length ? out : [''];
-            };
-
-            lines.forEach((ln) => {
-              if (ln.type === 'rule') {
-                ctx.save();
-                ctx.setLineDash([5, 5]);
-                ctx.strokeStyle = '#94a3b8';
-                ctx.beginPath();
-                ctx.moveTo(pad, y - 4);
-                ctx.lineTo(width - pad, y - 4);
-                ctx.stroke();
-                ctx.restore();
-                y += 14;
-                return;
-              }
-              if (ln.gap) {
-                y += ln.gap;
-                return;
-              }
-              const sz = ln.size || 13;
-              const wt = ln.weight || '500';
-              ctx.font = `${wt} ${sz}px Inter, Arial, sans-serif`;
-              ctx.fillStyle = ln.color || '#0f172a';
-
-              if (ln.left !== undefined || ln.right !== undefined) {
-                const rightTxt = String(ln.right || '');
-                const rightW = ctx.measureText(rightTxt).width;
-                const leftMaxW = Math.max(80, width - pad * 2 - rightW - 14);
-                const leftLines = wrapText(ln.left || '', leftMaxW);
-                ctx.textAlign = 'left';
-                leftLines.forEach((tl, idx) => {
-                  ctx.fillText(tl, pad, y + idx * (sz + 4));
-                });
-                ctx.textAlign = 'right';
-                ctx.fillText(rightTxt, width - pad, y);
-                y += Math.max(leftLines.length * (sz + 4), sz + 8);
-              } else {
-                const align = ln.align || 'left';
-                ctx.textAlign = align;
-                const x = align === 'center' ? width / 2 : pad;
-                const wrapped = wrapText(ln.text || '', width - pad * 2);
-                wrapped.forEach((tl) => {
-                  ctx.fillText(tl, x, y);
-                  y += sz + 6;
-                });
-              }
-            });
-
-            const finishDownload = (blob) => {
-              const fileName = `${safeTitle}.png`;
-              const url = URL.createObjectURL(blob);
-              const protocol = String(window.location?.protocol || '').toLowerCase();
-              const canDownloadBlob = protocol === 'http:' || protocol === 'https:';
-              let shared = false;
-
-              // Coba buka lembar Bagikan/Simpan native (Web Share API dengan file) jika tersedia di HP
-              try {
-                if (typeof File === 'function' && navigator.share) {
-                  const file = new File([blob], fileName, { type: 'image/png' });
-                  if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-                    shared = true;
-                    navigator.share({ files: [file], title: safeTitle }).then(() => {
-                      toast(`Struk ${fileName} siap disimpan/dibagikan.`);
-                    }).catch(() => {});
-                  }
-                }
-              } catch {}
-
-              // Picu unduhan standar hanya pada konteks http/https agar tidak memicu error di file:/content:
-              if (canDownloadBlob) {
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = fileName;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-              }
-
-              // Tampilkan pratinjau gambar langsung di modal struk agar mudah ditekan-tahan/disimpan di HP/APK
-              const receiptBody = document.getElementById('receipt-body');
-              if (receiptBody && !/^STRUK-LAPORAN-STOK/i.test(safeTitle)) {
-                let previewWrap = document.getElementById('receipt-png-preview');
-                if (!previewWrap) {
-                  previewWrap = document.createElement('div');
-                  previewWrap.id = 'receipt-png-preview';
-                  previewWrap.style.cssText = 'margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);text-align:center;';
-                  receiptBody.appendChild(previewWrap);
-                }
-                previewWrap.innerHTML = `
-                  <div class="prod-meta" style="margin-bottom:6px;">Pratinjau <strong>${esc(fileName)}</strong> (tekan &amp; tahan gambar untuk simpan ke Galeri):</div>
-                  <img src="${url}" alt="${esc(fileName)}" style="max-width:100%;border-radius:10px;border:1px solid var(--line);display:block;margin:0 auto;" />
-                `;
-              }
-
-              setTimeout(() => URL.revokeObjectURL(url), 60000);
-              document.title = prevTitle;
-              toast(canDownloadBlob ? `Gambar ${fileName} diunduh.` : (shared ? `Membuka menu simpan ${fileName}...` : `Tekan & tahan gambar ${fileName} untuk menyimpan.`));
-            };
-
-            if (canvas.toBlob) {
-              canvas.toBlob((blob) => {
-                if (blob) finishDownload(blob);
-                else {
-                  document.title = prevTitle;
-                  toast('Gagal membuat gambar struk.');
-                }
-              }, 'image/png');
-            } else {
-              const dataUrl = canvas.toDataURL('image/png');
-              const a = document.createElement('a');
-              a.href = dataUrl;
-              a.download = `${safeTitle}.png`;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              document.title = prevTitle;
-              toast(`Gambar ${safeTitle}.png diunduh.`);
-            }
-            return;
-          } catch {
-            document.title = prevTitle;
-            toast('Gagal membuat file gambar struk di HP.');
-            return;
-          }
-        }
-
-        const docHtml = `<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <title>${esc(safeTitle)}</title>
-  <style>
-    body { margin: 0; padding: 12px; font-family: "Inter", Arial, sans-serif; color: #0f172a; background: #fff; }
-    ${stylesText}
-  </style>
-</head>
-<body>${bodyHtml}</body>
-</html>`;
-
-        try {
-          const popup = window.open('', '_blank', 'width=420,height=640,noopener=no');
-          if (popup && popup.document) {
-            popup.document.open();
-            popup.document.write(docHtml);
-            popup.document.close();
-            const triggerPopupPrint = () => {
-              try {
-                popup.focus();
-                popup.print();
-              } catch {}
-              setTimeout(() => { document.title = prevTitle; }, 600);
-            };
-            if (popup.document.readyState === 'complete') {
-              setTimeout(triggerPopupPrint, 60);
-            } else {
-              popup.onload = () => setTimeout(triggerPopupPrint, 60);
-              setTimeout(triggerPopupPrint, 250);
-            }
-            return;
-          }
-        } catch {}
-
-        document.title = prevTitle;
-        toast('Popup cetak diblokir browser.');
-      }
-
-      function renderHeader() {
-        const hdrStore = document.getElementById('hdr-store');
-        const hdrMeta = document.getElementById('hdr-meta');
-        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
-        const addr = String(store?.address ?? '').trim();
-        if (hdrStore) hdrStore.textContent = storeName;
-        if (hdrMeta) {
-          hdrMeta.textContent = addr ? `${addr} • Kasir Offline` : 'Kasir Offline';
-        }
-      }
-
-      function renderStats() {
-        const today = todayKey();
-        const paidToday = history.filter((t) => t.status !== 'cancelled' && t.dateKey === today);
-        const omzet = paidToday.reduce((sum, t) => sum + Number(t.total || 0), 0);
-        const laba = paidToday.reduce((sum, t) => {
-          if (typeof t.profit === 'number') return sum + t.profit;
-          const itemsCost = (t.items || []).reduce(
-            (s, i) => s + Number(i.cost || 0) * Number(i.unitQty || 1) * Number(i.qty || 0),
-            0
-          );
-          return sum + (Number(t.total || 0) - itemsCost);
-        }, 0);
-        const txCount = paidToday.length;
-        const itemCount = paidToday.reduce(
-          (sum, t) => sum + (t.items || []).reduce((s, i) => s + Number(i.qty || 0), 0),
-          0
-        );
-
-        const elOmzet = document.getElementById('st-omzet');
-        const elLaba = document.getElementById('st-laba');
-        const elTx = document.getElementById('st-tx');
-        const elItems = document.getElementById('st-items');
-        if (elOmzet) elOmzet.textContent = rp(omzet);
-        if (elLaba) elLaba.textContent = rp(laba);
-        if (elTx) elTx.textContent = String(txCount);
-        if (elItems) elItems.textContent = String(itemCount);
-      }
-
-      function renderCategories() {
-        const wrap = document.getElementById('cat-list');
-        if (!wrap) return;
-        const cats = ['Semua', ...new Set(products.map((p) => (p.category || 'Umum').trim() || 'Umum'))];
-        if (!cats.includes(category)) category = 'Semua';
-
-        wrap.innerHTML = cats
-          .map((c) => {
-            const active = c === category ? 'active' : '';
-            return `<button type="button" class="cat-btn ${active}" data-cat="${esc(c)}">${esc(c)}</button>`;
-          })
-          .join('');
-
-        wrap.querySelectorAll('[data-cat]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            category = btn.dataset.cat || 'Semua';
-            renderCategories();
-            renderCatalog();
-          });
+      function syncReportModeButtons(selector, activeMode, attrName) {
+        document.querySelectorAll(selector).forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset[attrName] === activeMode);
         });
       }
 
@@ -1795,6 +1638,9 @@
           const s = Number(p.stock || 0);
           return s > 0 && s <= 5;
         });
+        const mode = stockReportMode || 'all';
+        const showProducts = mode === 'all' || mode === 'products';
+        const showOrders = mode === 'all' || mode === 'orders';
 
         const renderRows = (list, label, valueHeader) => list.length
           ? `
@@ -1851,14 +1697,22 @@
               <div class="rcpt-meta">${esc(printedAt)}</div>
             </div>
             <div class="rcpt-items">
-              <div class="sec-title">Barang Habis (${outItems.length})</div>
-              ${renderRows(outItems, 'barang habis', 'Sisa Stok')}
-              <div class="sec-title" style="margin-top:12px;">Stok Menipis ≤ 5 (${lowItems.length})</div>
-              ${renderRows(lowItems, 'stok menipis', 'Sisa Stok')}
-              <div class="sec-title" style="margin-top:12px;">Pesanan Barang (${stockOrderItems.length})</div>
-              ${orderRows}
+              ${showProducts ? `
+                <div class="sec-title">Barang Habis (${outItems.length})</div>
+                ${renderRows(outItems, 'barang habis', 'Sisa Stok')}
+                <div class="sec-title" style="margin-top:12px;">Stok Menipis ≤ 5 (${lowItems.length})</div>
+                ${renderRows(lowItems, 'stok menipis', 'Sisa Stok')}
+              ` : ''}
+              ${showOrders ? `
+                <div class="sec-title" style="${showProducts ? 'margin-top:12px;' : ''}">Pesanan Barang (${stockOrderItems.length})</div>
+                ${orderRows}
+              ` : ''}
             </div>
-            <div class="rcpt-foot">Total bermasalah: ${outItems.length + lowItems.length} produk • Pesanan: ${stockOrderItems.length} item</div>
+            <div class="rcpt-foot">
+              ${showProducts ? `Bermasalah: ${outItems.length + lowItems.length} produk` : ''}
+              ${showProducts && showOrders ? ' • ' : ''}
+              ${showOrders ? `Pesanan: ${stockOrderItems.length} item` : ''}
+            </div>
           </div>
         `;
 
@@ -1878,6 +1732,203 @@
         `;
 
         return { reportHtml, reportStyles, hasAlerts: Boolean(outItems.length || lowItems.length) };
+      }
+
+      function buildStockReportText() {
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+        const addr = String(store?.address ?? '').trim();
+        const outItems = products.filter((p) => Number(p.stock || 0) <= 0);
+        const lowItems = products.filter((p) => {
+          const s = Number(p.stock || 0);
+          return s > 0 && s <= 5;
+        });
+        const mode = stockReportMode || 'all';
+        const showProducts = mode === 'all' || mode === 'products';
+        const showOrders = mode === 'all' || mode === 'orders';
+        const lines = [
+          storeName,
+          ...(addr ? [addr] : []),
+          mode === 'orders' ? 'Daftar Pesanan Barang' : mode === 'products' ? 'Laporan Stok Habis & Menipis' : 'Laporan Stok & Pesanan Barang',
+          new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+          '--------------------------------',
+          ...(showProducts ? [
+            `Barang Habis (${outItems.length}):`,
+            ...(outItems.length ? outItems.map((p) => `- ${p.name} (${p.sku || '-'}): ${Number(p.stock || 0)} ${p.unit || 'pcs'}`) : ['- Tidak ada']),
+            `Stok Menipis <= 5 (${lowItems.length}):`,
+            ...(lowItems.length ? lowItems.map((p) => `- ${p.name} (${p.sku || '-'}): ${Number(p.stock || 0)} ${p.unit || 'pcs'}`) : ['- Tidak ada']),
+          ] : []),
+          ...(showOrders ? [
+            `Pesanan Barang (${stockOrderItems.length}):`,
+            ...(stockOrderItems.length ? stockOrderItems.map((it) => `- ${it.name} (${it.sku || '-'}): ${Number(it.qty || 0)} ${it.unit || 'pcs'}`) : ['- Belum ada']),
+          ] : []),
+        ];
+        return lines.join('\n');
+      }
+
+      function buildProductListPayload() {
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+        const storeAddr = String(store?.address ?? '').trim();
+        const printedAt = new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+        const mode = productReportMode || 'all';
+        const showProducts = mode === 'all' || mode === 'products';
+        const showOrders = mode === 'all' || mode === 'orders';
+
+        const rows = products.length
+          ? products.map((p, idx) => `
+              <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${esc(p.name)}</strong><div class="muted">${esc(p.sku || '-')} • Stok: ${Number(p.stock || 0)} ${esc(p.unit || 'pcs')}</div></td>
+                <td class="num">${p.cost ? rp(p.cost) : '-'}</td>
+                <td class="num"><strong>${rp(p.price)}</strong></td>
+                <td class="num"><strong>${Number(p.stock || 0)} ${esc(p.unit || 'pcs')}</strong></td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="5" class="empty">Belum ada produk.</td></tr>';
+
+        const orderRows = stockOrderItems.length
+          ? stockOrderItems.map((it, idx) => `
+              <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${esc(it.name)}</strong><div class="muted">${esc(it.sku || 'PESANAN')}</div></td>
+                <td class="num">${it.cost ? rp(it.cost) : '-'}</td>
+                <td class="num">${it.price ? rp(it.price) : '-'}</td>
+                <td class="num"><strong>${Number(it.qty || 0)} ${esc(it.unit || 'pcs')}</strong></td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="5" class="empty">Belum ada pesanan barang.</td></tr>';
+
+        const html = `
+          <div class="rcpt">
+            <div class="rcpt-hdr">
+              <div class="rcpt-title">${esc(storeName)}</div>
+              ${storeAddr ? `<div class="rcpt-meta">${esc(storeAddr)}</div>` : ''}
+              <div class="rcpt-meta">${mode === 'orders' ? 'Daftar Pesanan Barang' : mode === 'products' ? 'Daftar Produk' : 'Daftar Produk &amp; Pesanan Barang'}</div>
+              <div class="rcpt-meta">${esc(printedAt)}</div>
+            </div>
+            ${showProducts ? `
+              <div class="sec-title">Daftar Produk (${products.length} item)</div>
+              <table class="rpt-table" style="margin-bottom:12px;">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Produk</th>
+                    <th class="num">Modal</th>
+                    <th class="num">Harga Jual</th>
+                    <th class="num">Stok</th>
+                  </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+              </table>
+            ` : ''}
+            ${showOrders ? `
+              <div class="sec-title">Daftar Pesanan Barang (${stockOrderItems.length} item)</div>
+              <table class="rpt-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Barang Pesanan</th>
+                    <th class="num">Modal</th>
+                    <th class="num">Harga Jual</th>
+                    <th class="num">Qty Pesan</th>
+                  </tr>
+                </thead>
+                <tbody>${orderRows}</tbody>
+              </table>
+            ` : ''}
+            <div class="rcpt-foot">
+              ${showProducts ? `Total produk: ${products.length} item` : ''}
+              ${showProducts && showOrders ? ' • ' : ''}
+              ${showOrders ? `Pesanan: ${stockOrderItems.length} item` : ''}
+            </div>
+          </div>
+        `;
+
+        const styles = `
+          .rcpt{font-family:"Inter",Arial,sans-serif;max-width:640px;margin:0 auto;padding:12px;color:#0f172a;font-size:12.5px;line-height:1.45;}
+          .rcpt-hdr{text-align:center;border-bottom:1px dashed #94a3b8;padding-bottom:10px;margin-bottom:10px;}
+          .rcpt-title{font-size:16px;font-weight:700;margin-bottom:2px;}
+          .rcpt-meta{font-size:11.5px;color:#475569;}
+          .rpt-table{width:100%;border-collapse:collapse;font-size:12px;}
+          .rpt-table th,.rpt-table td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top;}
+          .rpt-table th{background:#f1f5f9;font-weight:700;color:#334155;}
+          .rpt-table th.num,.rpt-table td.num{text-align:right;white-space:nowrap;}
+          .muted{color:#64748b;font-size:11px;}
+          .empty{text-align:center;color:#64748b;}
+          .rcpt-foot{text-align:center;margin-top:12px;padding-top:8px;border-top:1px dashed #94a3b8;font-size:11.5px;color:#475569;}
+        `;
+        return { html, styles };
+      }
+
+      function buildProductListText() {
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+        const addr = String(store?.address ?? '').trim();
+        const printedAt = new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+        const mode = productReportMode || 'all';
+        const showProducts = mode === 'all' || mode === 'products';
+        const showOrders = mode === 'all' || mode === 'orders';
+        const lines = [
+          storeName,
+          ...(addr ? [addr] : []),
+          mode === 'orders' ? 'Daftar Pesanan Barang' : mode === 'products' ? 'Daftar Produk' : 'Daftar Produk & Pesanan Barang',
+          printedAt,
+          '--------------------------------',
+          ...(showProducts ? [
+            'Daftar Produk:',
+            ...(products.length
+              ? products.map((p, idx) => `${idx + 1}. ${p.name} (${p.sku || '-'}) — ${rp(p.price)} | Stok: ${Number(p.stock || 0)} ${p.unit || 'pcs'}`)
+              : ['- Belum ada produk.']),
+            '--------------------------------',
+          ] : []),
+          ...(showOrders ? [
+            `Pesanan Barang (${stockOrderItems.length}):`,
+            ...(stockOrderItems.length
+              ? stockOrderItems.map((it, idx) => `${idx + 1}. ${it.name} (${it.sku || 'PESANAN'}) — ${Number(it.qty || 0)} ${it.unit || 'pcs'}`)
+              : ['- Belum ada pesanan barang.']),
+          ] : []),
+        ];
+        return lines.join('\n');
+      }
+
+      function renderProductReportOrderControls() {
+        const select = document.getElementById('prod-report-select');
+        const listEl = document.getElementById('prod-report-order-list');
+        if (select) {
+          const prev = select.value;
+          select.innerHTML = products.map((p) => (
+            `<option value="${esc(p.id)}">${esc(p.name)} (Stok: ${Number(p.stock || 0)} ${esc(p.unit || 'pcs')})</option>`
+          )).join('');
+          if (prev && products.some((p) => p.id === prev)) select.value = prev;
+        }
+        if (listEl) {
+          if (!stockOrderItems.length) {
+            listEl.innerHTML = '<div class="prod-meta">Belum ada barang pesanan.</div>';
+          } else {
+            listEl.innerHTML = stockOrderItems.map((it) => `
+              <div class="cart-item">
+                <div style="min-width:0;flex:1;">
+                  <div class="prod-name">${esc(it.name)}</div>
+                  <div class="prod-meta">${esc(it.sku || 'PESANAN')} • ${Number(it.qty || 0)} ${esc(it.unit || 'pcs')}</div>
+                </div>
+                <button type="button" class="btn danger sm" data-rm-prod-order="${esc(it.id)}">&times;</button>
+              </div>
+            `).join('');
+            listEl.querySelectorAll('[data-rm-prod-order]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                stockOrderItems = stockOrderItems.filter((x) => x.id !== btn.dataset.rmProdOrder);
+                openProductReportModal();
+              });
+            });
+          }
+        }
+      }
+
+      function openProductReportModal() {
+        const { html, styles } = buildProductListPayload();
+        const body = document.getElementById('product-report-body');
+        if (body) body.innerHTML = `<style>${styles}</style>${html}`;
+        syncReportModeButtons('[data-prod-report-mode]', productReportMode, 'prodReportMode');
+        renderProductReportOrderControls();
+        document.getElementById('modal-product-report')?.classList.remove('hidden');
       }
 
       function renderStockOrderControls() {
@@ -1917,9 +1968,19 @@
         const { reportHtml, reportStyles } = buildStockReportPayload();
         const body = document.getElementById('stock-report-body');
         if (body) body.innerHTML = `<style>${reportStyles}</style>${reportHtml}`;
+        syncReportModeButtons('[data-stock-mode]', stockReportMode, 'stockMode');
         renderStockOrderControls();
         document.getElementById('modal-stock-report')?.classList.remove('hidden');
       }
+
+      const closeStockReportModal = () => {
+        document.getElementById('modal-stock-report')?.classList.add('hidden');
+      };
+      onEvent('close-modal-stock-report', 'click', closeStockReportModal);
+      onEvent('done-modal-stock-report', 'click', closeStockReportModal);
+      onEvent('modal-stock-report', 'click', (e) => {
+        if (e.target === e.currentTarget) closeStockReportModal();
+      });
 
       function executeStockReportPrint() {
         const { reportHtml, reportStyles } = buildStockReportPayload();
@@ -1929,20 +1990,166 @@
       document.getElementById('btn-print-stock')?.addEventListener('click', () => {
         const { hasAlerts } = buildStockReportPayload();
         if (!hasAlerts && !stockOrderItems.length) {
-          toast('Tidak ada barang habis atau stok menipis.');
+          toast('Tidak ada stok habis atau menipis.');
           return;
         }
         openStockReportModal();
       });
-
-      onEvent('close-modal-stock-report', 'click', () => {
-        document.getElementById('modal-stock-report')?.classList.add('hidden');
+      document.querySelectorAll('[data-stock-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          stockReportMode = btn.dataset.stockMode || 'all';
+          openStockReportModal();
+        });
       });
-      onEvent('done-modal-stock-report', 'click', () => {
-        document.getElementById('modal-stock-report')?.classList.add('hidden');
+      document.querySelectorAll('[data-prod-report-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          productReportMode = btn.dataset.prodReportMode || 'all';
+          openProductReportModal();
+        });
       });
       onEvent('btn-print-stock-report', 'click', () => {
         executeStockReportPrint();
+      });
+      onEvent('btn-wa-stock-report', 'click', () => {
+        const text = buildStockReportText();
+        const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      });
+      onEvent('btn-print-products', 'click', () => {
+        openProductReportModal();
+      });
+      onEvent('btn-toggle-prod-report-order', 'click', () => {
+        document.getElementById('prod-report-order-box')?.classList.toggle('hidden');
+      });
+      onEvent('btn-cancel-prod-report-order', 'click', () => {
+        document.getElementById('prod-report-order-box')?.classList.add('hidden');
+      });
+      onEvent('btn-save-prod-report-order', 'click', () => {
+        const nameEl = document.getElementById('prod-report-order-name');
+        const unitEl = document.getElementById('prod-report-order-unit');
+        const qtyEl = document.getElementById('prod-report-order-qty');
+        const costEl = document.getElementById('prod-report-order-cost');
+        const priceEl = document.getElementById('prod-report-order-price');
+        const name = (nameEl?.value || '').trim();
+        if (!name) {
+          toast('Nama produk pesanan wajib diisi.');
+          nameEl?.focus();
+          return;
+        }
+        const unit = (unitEl?.value || '').trim() || 'pcs';
+        const qty = Math.max(1, Number(qtyEl?.value || 1));
+        const cost = Math.max(0, Number(costEl?.value || 0));
+        const price = Math.max(0, Number(priceEl?.value || 0));
+        stockOrderItems.push({
+          id: 'ORD-' + Date.now(),
+          name,
+          sku: 'PESANAN',
+          unit,
+          qty,
+          cost,
+          price,
+          isNew: true,
+        });
+        if (nameEl) nameEl.value = '';
+        if (unitEl) unitEl.value = '';
+        if (qtyEl) qtyEl.value = '1';
+        if (costEl) costEl.value = '';
+        if (priceEl) priceEl.value = '';
+        document.getElementById('prod-report-order-box')?.classList.add('hidden');
+        openProductReportModal();
+        toast('Produk ditambahkan ke daftar pesanan.');
+      });
+      onEvent('btn-add-prod-report-order', 'click', () => {
+        const prodId = document.getElementById('prod-report-select')?.value;
+        const qty = Math.max(1, Number(document.getElementById('prod-report-qty')?.value || 1));
+        const prod = products.find((p) => p.id === prodId);
+        if (!prod) return;
+        const existing = stockOrderItems.find((x) => x.id === prod.id);
+        if (existing) existing.qty = Number(existing.qty || 0) + qty;
+        else stockOrderItems.push({ id: prod.id, name: prod.name, sku: prod.sku || '-', unit: prod.unit || 'pcs', qty, cost: prod.cost, price: prod.price });
+        openProductReportModal();
+        toast('Barang ditambahkan ke pesanan.');
+      });
+      onEvent('close-modal-product-report', 'click', () => {
+        document.getElementById('modal-product-report')?.classList.add('hidden');
+      });
+      onEvent('done-modal-product-report', 'click', () => {
+        document.getElementById('modal-product-report')?.classList.add('hidden');
+      });
+      onEvent('modal-product-report', 'click', (e) => {
+        if (e.target === e.currentTarget) {
+          document.getElementById('modal-product-report')?.classList.add('hidden');
+        }
+      });
+      onEvent('btn-print-product-report', 'click', () => {
+        const { html, styles } = buildProductListPayload();
+        const title = productReportMode === 'orders' ? 'PESANAN-BARANG' : 'DAFTAR-PRODUK';
+        triggerSafePrint(html, styles, title);
+      });
+      onEvent('btn-wa-product-report', 'click', async () => {
+        const text = buildProductListText();
+        const title = productReportMode === 'orders' ? 'PESANAN-BARANG' : 'DAFTAR-PRODUK';
+        try {
+          if (navigator.share) {
+            await navigator.share({ title, text });
+            toast('Menu bagikan dibuka.');
+            return;
+          }
+        } catch {}
+        const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      });
+      onEvent('btn-toggle-report-new-prod', 'click', () => {
+        document.getElementById('form-report-new-prod')?.classList.toggle('hidden');
+      });
+      onEvent('btn-cancel-report-new-prod', 'click', () => {
+        document.getElementById('form-report-new-prod')?.classList.add('hidden');
+      });
+      onEvent('form-report-new-prod', 'submit', (e) => {
+        e.preventDefault();
+        const nameEl = document.getElementById('rpt-prod-name');
+        const costEl = document.getElementById('rpt-prod-cost');
+        const priceEl = document.getElementById('rpt-prod-price');
+        const stockEl = document.getElementById('rpt-prod-stock');
+        const unitEl = document.getElementById('rpt-prod-unit');
+
+        const name = (nameEl?.value || '').trim();
+        if (!name) {
+          toast('Nama produk wajib diisi.');
+          nameEl?.focus();
+          return;
+        }
+
+        const id = 'P-' + Date.now();
+        const category = 'Umum';
+        const unit = (unitEl?.value || '').trim() || 'pcs';
+        const nextProd = {
+          id,
+          name,
+          emoji: '📦',
+          sku: generateAutoSku(category, name, id),
+          category,
+          unit,
+          cost: Math.max(0, Number(costEl?.value || 0)),
+          price: Math.max(0, Number(priceEl?.value || 0)),
+          stock: Math.max(0, Number(stockEl?.value || 0)),
+          photo: '',
+          wholesale: null,
+        };
+
+        products.unshift(nextProd);
+        save(KEYS.products, products);
+
+        if (nameEl) nameEl.value = '';
+        if (costEl) costEl.value = '0';
+        if (priceEl) priceEl.value = '';
+        if (stockEl) stockEl.value = '0';
+        if (unitEl) unitEl.value = '';
+        document.getElementById('form-report-new-prod')?.classList.add('hidden');
+
+        renderAll();
+        openProductReportModal();
+        toast('Produk baru ditambahkan.');
       });
       onEvent('btn-add-order-from-prod', 'click', () => {
         const box = document.getElementById('new-order-item-box');
@@ -2092,22 +2299,39 @@
 
         history.unshift(tx);
         cart = [];
-        if (cashInput) cashInput.value = '0';
+        const cashEl = document.getElementById('cash-input');
+        if (cashEl) cashEl.value = '0';
 
         save(KEYS.products, products);
         save(KEYS.history, history);
         renderAll();
-        toast('Pembayaran berhasil.');
         openReceipt(tx);
+        toast(`Transaksi ${tx.id} berhasil.`);
       });
 
-      const closeReceiptModal = () => document.getElementById('modal-receipt')?.classList.add('hidden');
-      onEvent('close-modal-receipt', 'click', closeReceiptModal);
-      onEvent('done-modal-receipt', 'click', closeReceiptModal);
-
-      onEvent('btn-wa-receipt', 'click', () => {
+      onEvent('btn-wa-receipt', 'click', async () => {
         if (!activeReceipt) return;
         const text = buildReceiptText(activeReceipt);
+        const txId = String(activeReceipt.id || 'TRANSAKSI').replace(/[^a-zA-Z0-9_-]/g, '');
+        const fileName = `STRUK-${txId}.png`;
+
+        // Coba bagikan gambar PNG + teks lewat Web Share API jika didukung HP/browser
+        try {
+          const canvas = buildReceiptCanvas(activeReceipt);
+          if (canvas && canvas.toBlob && typeof File === 'function' && navigator.share) {
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+            if (blob) {
+              const file = new File([blob], fileName, { type: 'image/png' });
+              if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file], title: fileName, text });
+                toast('Menu bagikan struk dibuka.');
+                return;
+              }
+            }
+          }
+        } catch {}
+
+        // Fallback utama: buka WhatsApp dengan teks struk rapi
         const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
         window.open(url, '_blank', 'noopener,noreferrer');
       });
@@ -2126,6 +2350,18 @@
         const wrappedHtml = `<div class="rcpt">${bodyHtml}</div>`;
         const txId = String(activeReceipt.id || 'TRANSAKSI').replace(/[^a-zA-Z0-9_-]/g, '');
         triggerSafePrint(wrappedHtml, receiptStyles, `STRUK-${txId}`);
+      });
+
+      const closeReceiptModal = () => {
+        activeReceipt = null;
+        document.getElementById('modal-receipt')?.classList.remove('hidden');
+        document.getElementById('modal-receipt')?.classList.add('hidden');
+        document.body.classList.remove('printing');
+      };
+      onEvent('close-modal-receipt', 'click', closeReceiptModal);
+      onEvent('done-modal-receipt', 'click', closeReceiptModal);
+      onEvent('modal-receipt', 'click', (e) => {
+        if (e.target === e.currentTarget) closeReceiptModal();
       });
 
       document.getElementById('btn-backup').addEventListener('click', () => {
