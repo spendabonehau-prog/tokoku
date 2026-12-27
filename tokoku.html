@@ -1790,12 +1790,10 @@
               <tr>
                 <td>${idx + 1}</td>
                 <td><strong>${esc(it.name)}</strong><div class="muted">${esc(it.sku || 'PESANAN')}</div></td>
-                <td class="num">${it.cost ? rp(it.cost) : '-'}</td>
-                <td class="num">${it.price ? rp(it.price) : '-'}</td>
                 <td class="num"><strong>${Number(it.qty || 0)} ${esc(it.unit || 'pcs')}</strong></td>
               </tr>
             `).join('')
-          : '<tr><td colspan="5" class="empty">Belum ada pesanan barang.</td></tr>';
+          : '<tr><td colspan="3" class="empty">Belum ada pesanan barang.</td></tr>';
 
         const html = `
           <div class="rcpt">
@@ -1827,8 +1825,6 @@
                   <tr>
                     <th>#</th>
                     <th>Barang Pesanan</th>
-                    <th class="num">Modal</th>
-                    <th class="num">Harga Jual</th>
                     <th class="num">Qty Pesan</th>
                   </tr>
                 </thead>
