@@ -868,7 +868,11 @@
 
       function formatStoreName(name) {
         const cleaned = String(name || '').trim();
-        return cleaned || DEFAULT_STORE.name;
+        if (!cleaned) return DEFAULT_STORE.name;
+        if (/^tokoku\b/i.test(cleaned)) {
+          return cleaned.replace(/^tokoku\s*[-–—:]*\s*/i, 'TokoKu - ').trim() || DEFAULT_STORE.name;
+        }
+        return `TokoKu - ${cleaned}`;
       }
 
       function generateAutoSku(category, name, id) {
