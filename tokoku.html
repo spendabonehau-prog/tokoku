@@ -1124,8 +1124,9 @@
         const lastBackupRaw = load(KEYS.lastBackup, '');
         const lastBackupMs = lastBackupRaw ? Date.parse(lastBackupRaw) : 0;
         const daysSinceBackup = lastBackupMs ? (Date.now() - lastBackupMs) / (1000 * 60 * 60 * 24) : Infinity;
-        const nearFull = getStorageUsageRatio() >= 0.8;
-        const overdueBackup = history.length > 0 && (!lastBackupMs || daysSinceBackup >= 7);
+        const nearFull = getStorageUsageRatio() >= 0.75;
+        const hasLocalData = history.length > 0 || products.length > 0;
+        const overdueBackup = hasLocalData && (!lastBackupMs || daysSinceBackup >= 7);
 
         if (storageFullWarning) {
           title.textContent = 'Memori Penyimpanan Penuh — Segera Backup!';
