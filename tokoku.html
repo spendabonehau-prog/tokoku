@@ -372,6 +372,19 @@
   <button type="button" class="hdr-reopen-btn" id="btn-show-header" aria-label="Tampilkan Header">☰ Header</button>
 
   <main class="wrap">
+    <div class="card hidden" id="backup-alert-card" style="margin-bottom: 14px; background: var(--danger-soft); border-color: #fda4af;">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
+        <div>
+          <strong id="backup-alert-title" style="color: var(--danger);">Pengingat Backup Data</strong>
+          <div class="prod-meta" id="backup-alert-desc">Disarankan melakukan Backup JSON secara berkala agar data produk dan riwayat transaksi aman.</div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+          <button type="button" class="btn primary sm" id="btn-alert-backup">Backup JSON Sekarang</button>
+          <button type="button" class="btn outline sm" id="btn-dismiss-backup-alert">Nanti</button>
+        </div>
+      </div>
+    </div>
+
     <div class="card hidden" id="stock-alert-card" style="margin-bottom: 14px; background: var(--warn-soft); border-color: #fcd34d;">
       <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
         <div>
@@ -816,6 +829,7 @@
         products: 'tokoku_clean_products_v1',
         history: 'tokoku_clean_history_v1',
         store: 'tokoku_clean_store_v1',
+        lastBackup: 'tokoku_clean_last_backup_v1',
       };
 
       const DEFAULT_STORE = { name: 'TokoKu', address: 'Jl. Nusantara No. 12', bank: '', qris: '' };
@@ -838,59 +852,14 @@
         try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
       }
       function save(key, val) {
-        try { localStorage.setItem(key, JSON.stringify(val)); } catch { toast('Penyimpanan penuh.'); }
-      }
-
-      let toastTimer = null;
-      function toast(msg) {
-        const el = document.getElementById('toast');
-        el.textContent = msg;
-        el.classList.remove('hidden');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
-      }
-
-      function onEvent(idOrEl, eventName, handler) {
-        const el = typeof idOrEl === 'string' ? document.getElementById(idOrEl) : idOrEl;
-        if (!el) return;
-        el.addEventListener(eventName, handler);
-      }
-
-      function buildReceiptText(tx) {
-        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
-        const addr = String(store?.address ?? '').trim();
-        const lines = [
-          storeName,
-          ...(addr ? [addr] : []),
-          `${tx.id} • ${tx.time || ''}`,
-          '--------------------------------',
-          ...(tx.items || []).map((i) => `${i.name} (${i.qty}x ${i.label || 'pcs'}) = ${rp(i.qty * i.price)}`),
-          '--------------------------------',
-          `Metode: ${tx.method || 'Tunai'}`,
-          `Status: ${tx.status === 'cancelled' ? 'Dibatalkan' : 'Lunas'}`,
-          `Total : ${rp(tx.total)}`,
-        ];
-        return lines.join('\n');
-      }
-
-      function closeProductModal() {
-        pendingPhotoDataUrl = '';
-        const fileInput = document.getElementById('prod-photo-file');
-        if (fileInput) fileInput.value = '';
-        document.getElementById('modal-produk')?.classList.add('hidden');
-      }
-
-      function renderProdPhotoPreview(photoSrc, emojiFallback = '📦') {
-        const preview = document.getElementById('prod-photo-preview');
-        const meta = document.getElementById('prod-photo-meta');
-        if (!preview) return;
-        const safeEmoji = String(emojiFallback || '📦').trim() || '📦';
-        if (photoSrc) {
-          preview.innerHTML = `<img src="${photoSrc}" alt="Foto Produk" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
-          if (meta) meta.textContent = 'Foto tersimpan (diperkecil otomatis)';
-        } else {
-          preview.textContent = safeEmoji;
-          if (meta) meta.textContent = 'Belum ada foto (pakai emoji fallback)';
+        try {
+          localStorage.setItem(key, JSON.stringify(val));
+          storageFullWarning = false;
+          renderBackupAlert();
+        } catch {
+          storageFullWarning = true;
+          renderBackupAlert();
+          toast('Penyimpanan penuh! Segera Backup JSON.');
         }
       }
 
@@ -1128,11 +1097,142 @@
       let pendingRestoreData = null;
       let stockReportMode = 'all';
       let productReportMode = 'all';
+      let storageFullWarning = false;
+      let backupAlertDismissedForSession = false;
 
-      function syncReportModeButtons(selector, activeMode, attrName) {
+      function getStorageUsageRatio() {
+        try {
+          let totalChars = 0;
+          for (let i = 0; i < localStorage.length; i += 1) {
+            const k = localStorage.key(i);
+            const v = k ? localStorage.getItem(k) : '';
+            totalChars += (k?.length || 0) + (v?.length || 0);
+          }
+          // Estimasi batas umum localStorage ~5MB (sekitar 2.6M karakter UTF-16)
+          return totalChars / 2600000;
+        } catch {
+          return 0;
+        }
+      }
+
+      function renderBackupAlert() {
+        const card = document.getElementById('backup-alert-card');
+        const title = document.getElementById('backup-alert-title');
+        const desc = document.getElementById('backup-alert-desc');
+        if (!card || !title || !desc) return;
+
+        const lastBackupRaw = load(KEYS.lastBackup, '');
+        const lastBackupMs = lastBackupRaw ? Date.parse(lastBackupRaw) : 0;
+        const daysSinceBackup = lastBackupMs ? (Date.now() - lastBackupMs) / (1000 * 60 * 60 * 24) : Infinity;
+        const nearFull = getStorageUsageRatio() >= 0.8;
+        const overdueBackup = history.length > 0 && (!lastBackupMs || daysSinceBackup >= 7);
+
+        if (storageFullWarning) {
+          title.textContent = 'Memori Penyimpanan Penuh — Segera Backup!';
+          desc.textContent = 'Data baru tidak bisa tersimpan ke browser. Lakukan Backup JSON sekarang, lalu hapus riwayat lama jika perlu.';
+          card.classList.remove('hidden');
+          return;
+        }
+
+        if (backupAlertDismissedForSession) {
+          card.classList.add('hidden');
+          return;
+        }
+
+        if (nearFull) {
+          title.textContent = 'Penyimpanan Hampir Penuh — Lakukan Backup';
+          desc.textContent = 'Kapasitas penyimpanan lokal sudah tinggi. Unduh Backup JSON agar data tidak berisiko gagal tersimpan.';
+          card.classList.remove('hidden');
+          return;
+        }
+
+        if (overdueBackup) {
+          title.textContent = 'Pengingat Backup Mingguan';
+          desc.textContent = lastBackupMs
+            ? `Terakhir backup ${Math.floor(daysSinceBackup)} hari lalu. Lakukan Backup JSON untuk keamanan data.`
+            : 'Anda belum pernah melakukan Backup JSON. Disarankan backup sekarang.';
+          card.classList.remove('hidden');
+          return;
+        }
+
+        card.classList.add('hidden');
+      }
+      function triggerBackupDownload() {
+        const blob = new Blob([JSON.stringify({ store, products, history }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `tokoku-backup-${todayKey()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        save(KEYS.lastBackup, new Date().toISOString());
+        backupAlertDismissedForSession = false;
+        renderBackupAlert();
+        toast('Backup JSON diunduh.');
+      }
+
+      document.getElementById('btn-backup').addEventListener('click', triggerBackupDownload);
+      onEvent('btn-alert-backup', 'click', triggerBackupDownload);
+      onEvent('btn-dismiss-backup-alert', 'click', () => {
+        backupAlertDismissedForSession = true;
+        renderBackupAlert();
+      });
+
+      let toastTimer = null;
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = String(msg || '');
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      function onEvent(targetOrId, eventName, handler) {
+        const el = typeof targetOrId === 'string' ? document.getElementById(targetOrId) : targetOrId;
+        if (el) el.addEventListener(eventName, handler);
+      }
+
+      function closeProductModal() {
+        pendingPhotoDataUrl = '';
+        document.getElementById('modal-produk')?.classList.add('hidden');
+      }
+
+      function renderProdPhotoPreview(src, emoji = '📦') {
+        const preview = document.getElementById('prod-photo-preview');
+        const meta = document.getElementById('prod-photo-meta');
+        if (!preview) return;
+        if (src) {
+          preview.innerHTML = `<img src="${src}" alt="Foto Produk" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
+          if (meta) meta.textContent = 'Foto aktif (JPEG kecil)';
+        } else {
+          preview.textContent = emoji || '📦';
+          if (meta) meta.textContent = 'Maks 320px (JPEG otomatis)';
+        }
+      }
+
+      function syncReportModeButtons(selector, activeMode) {
         document.querySelectorAll(selector).forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset[attrName] === activeMode);
+          const mode = btn.dataset.stockMode || btn.dataset.prodReportMode || 'all';
+          btn.classList.toggle('active', mode === activeMode);
         });
+      }
+
+      function buildReceiptText(tx) {
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+        const addr = String(store?.address ?? '').trim();
+        const lines = [
+          storeName,
+          ...(addr ? [addr] : []),
+          `${tx.id || 'TRX'} • ${tx.time || ''}`,
+          '--------------------------------',
+          ...(tx.items || []).map((i) => `${i.name} (${i.qty}x ${i.label || 'pcs'}) = ${rp(Number(i.qty || 0) * Number(i.price || 0))}`),
+          '--------------------------------',
+          `Metode: ${tx.method || 'Tunai'}`,
+          `Total: ${rp(tx.total)}`,
+          ...(tx.method === 'Tunai' ? [`Bayar: ${rp(tx.cash)}`, `Kembali: ${rp(tx.change)}`] : []),
+        ];
+        return lines.join('\n');
       }
 
       function renderStockAlert() {
@@ -2652,6 +2752,7 @@
 
       function renderAll() {
         renderHeader();
+        renderBackupAlert();
         renderStockAlert();
         renderStats();
         renderCategories();
