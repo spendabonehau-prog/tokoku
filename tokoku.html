@@ -545,9 +545,21 @@
             <label class="lbl" for="prod-emoji">Emoji</label>
             <input type="text" id="prod-emoji" class="input" value="📦" />
           </div>
+          <div class="full">
+            <label class="lbl">Foto Produk (Otomatis Diperkecil)</label>
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div id="prod-photo-preview" style="width: 68px; height: 68px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-alt); display: flex; align-items: center; justify-content: center; font-size: 28px; overflow: hidden; flex-shrink: 0;">📦</div>
+              <div style="display: flex; flex-direction: column; gap: 6px;">
+                <label class="btn outline sm" for="prod-photo-file">Pilih Foto</label>
+                <input type="file" id="prod-photo-file" accept="image/*" class="hidden" />
+                <button type="button" class="btn danger sm" id="btn-remove-prod-photo">Hapus Foto</button>
+                <div class="prod-meta" id="prod-photo-meta">Maks 320px (JPEG otomatis)</div>
+              </div>
+            </div>
+          </div>
           <div>
-            <label class="lbl" for="prod-grosir-label">Satuan Grosir</label>
-            <input type="text" id="prod-grosir-label" class="input" placeholder="Contoh: Karung" />
+            <label class="lbl" for="prod-grosir-label">Label Paket Grosir</label>
+            <input type="text" id="prod-grosir-label" class="input" placeholder="Contoh: Karung / Dus" />
           </div>
           <div>
             <label class="lbl" for="prod-grosir-qty">Jumlah Grosir</label>
@@ -863,7 +875,70 @@
 
       function closeProductModal() {
         pendingPhotoDataUrl = '';
+        const fileInput = document.getElementById('prod-photo-file');
+        if (fileInput) fileInput.value = '';
         document.getElementById('modal-produk')?.classList.add('hidden');
+      }
+
+      function renderProdPhotoPreview(photoSrc, emojiFallback = '📦') {
+        const preview = document.getElementById('prod-photo-preview');
+        const meta = document.getElementById('prod-photo-meta');
+        if (!preview) return;
+        const safeEmoji = String(emojiFallback || '📦').trim() || '📦';
+        if (photoSrc) {
+          preview.innerHTML = `<img src="${photoSrc}" alt="Foto Produk" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
+          if (meta) meta.textContent = 'Foto tersimpan (diperkecil otomatis)';
+        } else {
+          preview.textContent = safeEmoji;
+          if (meta) meta.textContent = 'Belum ada foto (pakai emoji fallback)';
+        }
+      }
+
+      function resizeImageFile(file, maxSize = 320, quality = 0.78) {
+        return new Promise((resolve, reject) => {
+          try {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+            reader.onload = () => {
+              const img = new Image();
+              img.onerror = () => reject(new Error('Format gambar tidak didukung.'));
+              img.onload = () => {
+                const srcW = img.naturalWidth || img.width || 1;
+                const srcH = img.naturalHeight || img.height || 1;
+                const scale = Math.min(1, maxSize / Math.max(srcW, srcH));
+                const dstW = Math.max(1, Math.round(srcW * scale));
+                const dstH = Math.max(1, Math.round(srcH * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = dstW;
+                canvas.height = dstH;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                  reject(new Error('Canvas tidak tersedia.'));
+                  return;
+                }
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, dstW, dstH);
+                ctx.drawImage(img, 0, 0, dstW, dstH);
+                resolve(canvas.toDataURL('image/jpeg', quality));
+              };
+              img.src = String(reader.result || '');
+            };
+            reader.readAsDataURL(file);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function renderProductVisual(prod, sizeClass = 'catalog') {
+        const emoji = esc(prod?.emoji || '📦');
+        if (prod?.photo) {
+          if (sizeClass === 'table') {
+            return `<img src="${prod.photo}" alt="${esc(prod.name || 'Produk')}" style="width:32px;height:32px;border-radius:7px;object-fit:cover;flex-shrink:0;" />`;
+          }
+          return `<img src="${prod.photo}" alt="${esc(prod.name || 'Produk')}" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
+        }
+        return sizeClass === 'table' ? `<span>${emoji}</span>` : emoji;
       }
 
       function formatStoreName(name) {
@@ -932,18 +1007,25 @@
         const modal = document.getElementById('modal-produk');
         if (!modal) return;
         const prod = prodId ? products.find((p) => p.id === prodId) : null;
-        document.getElementById('modal-prod-title').textContent = prod ? 'Edit Produk' : 'Tambah Produk';
-        document.getElementById('prod-id').value = prod?.id || '';
-        document.getElementById('prod-name').value = prod?.name || '';
-        document.getElementById('prod-cost').value = prod ? String(Number(prod.cost || 0)) : '0';
-        document.getElementById('prod-price').value = prod ? String(Number(prod.price || 0)) : '';
-        document.getElementById('prod-stock').value = prod ? String(Number(prod.stock || 0)) : '0';
-        document.getElementById('prod-unit').value = prod?.unit || 'pcs';
-        document.getElementById('prod-emoji').value = prod?.emoji || '📦';
-        document.getElementById('prod-grosir-label').value = prod?.wholesale?.label || '';
-        document.getElementById('prod-grosir-qty').value = prod?.wholesale?.qty ? String(prod.wholesale.qty) : '';
-        document.getElementById('prod-grosir-price').value = prod?.wholesale?.price ? String(prod.wholesale.price) : '';
+        const setVal = (id, val) => {
+          const el = document.getElementById(id);
+          if (el) el.value = val;
+        };
+        setVal('modal-prod-title', prod ? 'Edit Produk' : 'Tambah Produk');
+        const titleEl = document.getElementById('modal-prod-title');
+        if (titleEl) titleEl.textContent = prod ? 'Edit Produk' : 'Tambah Produk';
+        setVal('prod-id', prod?.id || '');
+        setVal('prod-name', prod?.name || '');
+        setVal('prod-cost', prod ? String(Number(prod.cost || 0)) : '0');
+        setVal('prod-price', prod ? String(Number(prod.price || 0)) : '');
+        setVal('prod-stock', prod ? String(Number(prod.stock || 0)) : '0');
+        setVal('prod-unit', prod?.unit || 'pcs');
+        setVal('prod-emoji', prod?.emoji || '📦');
+        setVal('prod-grosir-label', prod?.wholesale?.label || '');
+        setVal('prod-grosir-qty', prod?.wholesale?.qty ? String(prod.wholesale.qty) : '');
+        setVal('prod-grosir-price', prod?.wholesale?.price ? String(prod.wholesale.price) : '');
         pendingPhotoDataUrl = prod?.photo || '';
+        renderProdPhotoPreview(pendingPhotoDataUrl, prod?.emoji || '📦');
         syncProdUnitLabels();
         modal.classList.remove('hidden');
       }
@@ -1146,7 +1228,7 @@
                 ${hasWholesale ? `<button type="button" class="grosir-btn" style="width:auto;margin-top:0;padding:5px 8px;" data-suggest-grosir="${esc(p.id)}" ${out ? 'disabled' : ''}>${esc(p.wholesale.label || `Paket ${p.wholesale.qty}`)}</button>` : ''}
               </div>
               <span style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-                <span style="font-size:18px;">${esc(p.emoji || '📦')}</span>
+                <span style="width:28px;height:28px;border-radius:7px;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:var(--surface-alt);flex-shrink:0;font-size:18px;">${renderProductVisual(p, 'table')}</span>
                 <span style="min-width:0;">
                   <div class="prod-name">${esc(p.name)}</div>
                   <div class="prod-meta">${esc(p.sku || '-')} • Stok ${Number(p.stock || 0)} ${esc(p.unit || 'pcs')}</div>
@@ -1210,7 +1292,7 @@
           return `
             <article class="prod-card">
               <div>
-                <div class="prod-thumb">${esc(p.emoji || '📦')}</div>
+                <div class="prod-thumb">${renderProductVisual(p, 'catalog')}</div>
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-top:8px;">
                   <div class="prod-name">${esc(p.name)}</div>
                   ${badge}
@@ -1352,7 +1434,7 @@
             : '<span class="badge ok">Aman</span>';
           return `
             <tr>
-              <td><strong>${esc(p.emoji || '📦')} ${esc(p.name)}</strong></td>
+              <td><div style="display:flex;align-items:center;gap:8px;">${renderProductVisual(p, 'table')}<strong>${esc(p.name)}</strong></div></td>
               <td class="prod-meta">${esc(p.sku || '-')} • ${esc(p.category || 'Umum')}</td>
               <td class="right">${rp(p.cost)}</td>
               <td class="right"><strong>${rp(p.price)}</strong></td>
@@ -1463,6 +1545,31 @@
       onEvent('btn-add-produk', 'click', () => openProdModal(null));
       onEvent('close-modal-prod', 'click', closeProductModal);
       onEvent('cancel-modal-prod', 'click', closeProductModal);
+
+      onEvent('prod-emoji', 'input', (e) => {
+        if (!pendingPhotoDataUrl) {
+          renderProdPhotoPreview('', e.target?.value || '📦');
+        }
+      });
+
+      onEvent('prod-photo-file', 'change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          pendingPhotoDataUrl = await resizeImageFile(file, 320, 0.78);
+          renderProdPhotoPreview(pendingPhotoDataUrl, document.getElementById('prod-emoji')?.value || '📦');
+          toast('Foto produk diperkecil otomatis.');
+        } catch (err) {
+          toast(err?.message || 'Gagal memproses foto.');
+        }
+        e.target.value = '';
+      });
+
+      onEvent('btn-remove-prod-photo', 'click', () => {
+        pendingPhotoDataUrl = '';
+        renderProdPhotoPreview('', document.getElementById('prod-emoji')?.value || '📦');
+        toast('Foto produk dihapus.');
+      });
 
       const searchInput = document.getElementById('search-input');
       const searchSuggest = document.getElementById('search-suggest');
