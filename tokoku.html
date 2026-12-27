@@ -89,9 +89,7 @@
       .hdr-toggle-btn { display: inline-flex; align-items: center; gap: 6px; }
       body.header-collapsed header { display: none; }
       body.header-collapsed .hdr-reopen-btn { display: inline-flex; align-items: center; gap: 6px; }
-      /* Sembunyikan kartu statistik ringkasan di HP agar ruang fokus ke kasir */
       .stats { display: none !important; }
-      /* Di HP, tombol aksi struk & laporan cukup Kirim dan Tutup */
       #modal-receipt #btn-print-receipt,
       #modal-receipt #receipt-png-preview > div:last-child,
       #modal-stock-report #btn-print-stock-report,
@@ -980,7 +978,6 @@
           const el = document.getElementById(id);
           if (el) el.value = val;
         };
-        setVal('modal-prod-title', prod ? 'Edit Produk' : 'Tambah Produk');
         const titleEl = document.getElementById('modal-prod-title');
         if (titleEl) titleEl.textContent = prod ? 'Edit Produk' : 'Tambah Produk';
         setVal('prod-id', prod?.id || '');
@@ -1076,7 +1073,6 @@
         window.addEventListener('afterprint', cleanup, { once: true });
         try {
           window.print();
-          // Beberapa browser desktop tidak memicu afterprint saat dialog ditutup/dibatalkan
           setTimeout(cleanup, 400);
         } catch {
           cleanup();
@@ -1108,7 +1104,6 @@
             const v = k ? localStorage.getItem(k) : '';
             totalChars += (k?.length || 0) + (v?.length || 0);
           }
-          // Estimasi batas umum localStorage ~5MB (sekitar 2.6M karakter UTF-16)
           return totalChars / 2600000;
         } catch {
           return 0;
@@ -1158,6 +1153,7 @@
 
         card.classList.add('hidden');
       }
+
       function triggerBackupDownload() {
         const blob = new Blob([JSON.stringify({ store, products, history }, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -1172,7 +1168,12 @@
         toast('Backup JSON diunduh.');
       }
 
-      document.getElementById('btn-backup').addEventListener('click', triggerBackupDownload);
+      function onEvent(targetOrId, eventName, handler) {
+        const el = typeof targetOrId === 'string' ? document.getElementById(targetOrId) : targetOrId;
+        if (el) el.addEventListener(eventName, handler);
+      }
+
+      onEvent('btn-backup', 'click', triggerBackupDownload);
       onEvent('btn-alert-backup', 'click', triggerBackupDownload);
       onEvent('btn-dismiss-backup-alert', 'click', () => {
         backupAlertDismissedForSession = true;
@@ -1187,11 +1188,6 @@
         el.classList.remove('hidden');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
-      }
-
-      function onEvent(targetOrId, eventName, handler) {
-        const el = typeof targetOrId === 'string' ? document.getElementById(targetOrId) : targetOrId;
-        if (el) el.addEventListener(eventName, handler);
       }
 
       function closeProductModal() {
@@ -1427,7 +1423,6 @@
         renderSearchSuggest();
       }
 
-      // Merender daftar item di keranjang, total, metode pembayaran, dan kembalian
       function renderCart() {
         const listEl = document.getElementById('cart-list');
         const countEl = document.getElementById('cart-count');
@@ -1592,7 +1587,7 @@
         tbody.querySelectorAll('[data-view-receipt]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const tx = history.find((x) => x.id === btn.dataset.viewReceipt);
-            if (tx && typeof openReceipt === 'function') openReceipt(tx);
+            if (tx) openReceipt(tx);
           });
         });
         tbody.querySelectorAll('[data-cancel-tx]').forEach((btn) => {
@@ -1637,13 +1632,14 @@
         }
       }
 
-      document.getElementById('prod-unit')?.addEventListener('input', syncProdUnitLabels);
-      document.getElementById('prod-stock')?.addEventListener('input', syncProdUnitLabels);
-      document.getElementById('prod-grosir-qty')?.addEventListener('input', syncProdUnitLabels);
-      document.getElementById('prod-grosir-label')?.addEventListener('input', syncProdUnitLabels);
+      onEvent('prod-unit', 'input', syncProdUnitLabels);
+      onEvent('prod-stock', 'input', syncProdUnitLabels);
+      onEvent('prod-grosir-qty', 'input', syncProdUnitLabels);
+      onEvent('prod-grosir-label', 'input', syncProdUnitLabels);
 
       onEvent('btn-add-kasir', 'click', () => openProdModal(null));
       onEvent('btn-add-produk', 'click', () => openProdModal(null));
+      onEvent('btn-jump-produk', 'click', () => switchTab('produk'));
       onEvent('close-modal-prod', 'click', closeProductModal);
       onEvent('cancel-modal-prod', 'click', closeProductModal);
 
@@ -2133,7 +2129,7 @@
         const { html, styles } = buildProductListPayload();
         const body = document.getElementById('product-report-body');
         if (body) body.innerHTML = `<style>${styles}</style>${html}`;
-        syncReportModeButtons('[data-prod-report-mode]', productReportMode, 'prodReportMode');
+        syncReportModeButtons('[data-prod-report-mode]', productReportMode);
         renderProductReportOrderControls();
         document.getElementById('modal-product-report')?.classList.remove('hidden');
       }
@@ -2175,7 +2171,7 @@
         const { reportHtml, reportStyles } = buildStockReportPayload();
         const body = document.getElementById('stock-report-body');
         if (body) body.innerHTML = `<style>${reportStyles}</style>${reportHtml}`;
-        syncReportModeButtons('[data-stock-mode]', stockReportMode, 'stockMode');
+        syncReportModeButtons('[data-stock-mode]', stockReportMode);
         renderStockOrderControls();
         document.getElementById('modal-stock-report')?.classList.remove('hidden');
       }
@@ -2194,7 +2190,7 @@
         triggerSafePrint(reportHtml, reportStyles, 'STRUK-LAPORAN-STOK');
       }
 
-      document.getElementById('btn-print-stock')?.addEventListener('click', () => {
+      onEvent('btn-print-stock', 'click', () => {
         const { hasAlerts } = buildStockReportPayload();
         if (!hasAlerts && !stockOrderItems.length) {
           toast('Tidak ada stok habis atau menipis.');
@@ -2214,17 +2210,13 @@
           openProductReportModal();
         });
       });
-      onEvent('btn-print-stock-report', 'click', () => {
-        executeStockReportPrint();
-      });
+      onEvent('btn-print-stock-report', 'click', executeStockReportPrint);
       onEvent('btn-wa-stock-report', 'click', () => {
         const text = buildStockReportText();
         const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
         window.open(url, '_blank', 'noopener,noreferrer');
       });
-      onEvent('btn-print-products', 'click', () => {
-        openProductReportModal();
-      });
+      onEvent('btn-print-products', 'click', openProductReportModal);
       onEvent('btn-toggle-prod-report-order', 'click', () => {
         document.getElementById('prod-report-order-box')?.classList.toggle('hidden');
       });
@@ -2306,65 +2298,11 @@
         const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
         window.open(url, '_blank', 'noopener,noreferrer');
       });
-      onEvent('btn-toggle-report-new-prod', 'click', () => {
-        document.getElementById('form-report-new-prod')?.classList.toggle('hidden');
-      });
-      onEvent('btn-cancel-report-new-prod', 'click', () => {
-        document.getElementById('form-report-new-prod')?.classList.add('hidden');
-      });
-      onEvent('form-report-new-prod', 'submit', (e) => {
-        e.preventDefault();
-        const nameEl = document.getElementById('rpt-prod-name');
-        const costEl = document.getElementById('rpt-prod-cost');
-        const priceEl = document.getElementById('rpt-prod-price');
-        const stockEl = document.getElementById('rpt-prod-stock');
-        const unitEl = document.getElementById('rpt-prod-unit');
-
-        const name = (nameEl?.value || '').trim();
-        if (!name) {
-          toast('Nama produk wajib diisi.');
-          nameEl?.focus();
-          return;
-        }
-
-        const id = 'P-' + Date.now();
-        const category = 'Umum';
-        const unit = (unitEl?.value || '').trim() || 'pcs';
-        const nextProd = {
-          id,
-          name,
-          emoji: '📦',
-          sku: generateAutoSku(category, name, id),
-          category,
-          unit,
-          cost: Math.max(0, Number(costEl?.value || 0)),
-          price: Math.max(0, Number(priceEl?.value || 0)),
-          stock: Math.max(0, Number(stockEl?.value || 0)),
-          photo: '',
-          wholesale: null,
-        };
-
-        products.unshift(nextProd);
-        save(KEYS.products, products);
-
-        if (nameEl) nameEl.value = '';
-        if (costEl) costEl.value = '0';
-        if (priceEl) priceEl.value = '';
-        if (stockEl) stockEl.value = '0';
-        if (unitEl) unitEl.value = '';
-        document.getElementById('form-report-new-prod')?.classList.add('hidden');
-
-        renderAll();
-        openProductReportModal();
-        toast('Produk baru ditambahkan.');
-      });
       onEvent('btn-add-order-from-prod', 'click', () => {
-        const box = document.getElementById('new-order-item-box');
-        if (box) box.classList.toggle('hidden');
+        document.getElementById('new-order-item-box')?.classList.toggle('hidden');
       });
       onEvent('btn-cancel-new-order', 'click', () => {
-        const box = document.getElementById('new-order-item-box');
-        if (box) box.classList.add('hidden');
+        document.getElementById('new-order-item-box')?.classList.add('hidden');
       });
       onEvent('btn-save-new-order', 'click', () => {
         const nameEl = document.getElementById('new-order-name');
@@ -2382,8 +2320,7 @@
         const unit = (unitEl?.value || '').trim() || 'pcs';
         const cost = Math.max(0, Number(costEl?.value || 0));
         const price = Math.max(0, Number(priceEl?.value || 0));
-        const newId = 'NEW-' + Date.now();
-        stockOrderItems.push({ id: newId, name, sku: 'BARU', unit, qty, cost, price, isNew: true });
+        stockOrderItems.push({ id: 'NEW-' + Date.now(), name, sku: 'BARU', unit, qty, cost, price, isNew: true });
         if (nameEl) nameEl.value = '';
         if (unitEl) unitEl.value = '';
         if (qtyEl) qtyEl.value = '';
@@ -2405,7 +2342,7 @@
         toast('Barang ditambahkan ke pesanan.');
       });
 
-      document.getElementById('btn-clear-history').addEventListener('click', () => {
+      onEvent('btn-clear-history', 'click', () => {
         history = [];
         save(KEYS.history, history);
         renderAll();
@@ -2522,7 +2459,6 @@
         const txId = String(activeReceipt.id || 'TRANSAKSI').replace(/[^a-zA-Z0-9_-]/g, '');
         const fileName = `STRUK-${txId}.png`;
 
-        // Coba bagikan gambar PNG + teks lewat Web Share API jika didukung HP/browser
         try {
           const canvas = buildReceiptCanvas(activeReceipt);
           if (canvas && canvas.toBlob && typeof File === 'function' && navigator.share) {
@@ -2538,7 +2474,6 @@
           }
         } catch {}
 
-        // Fallback utama: buka WhatsApp dengan teks struk rapi
         const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
         window.open(url, '_blank', 'noopener,noreferrer');
       });
@@ -2561,7 +2496,6 @@
 
       const closeReceiptModal = () => {
         activeReceipt = null;
-        document.getElementById('modal-receipt')?.classList.remove('hidden');
         document.getElementById('modal-receipt')?.classList.add('hidden');
         document.body.classList.remove('printing');
       };
@@ -2571,18 +2505,7 @@
         if (e.target === e.currentTarget) closeReceiptModal();
       });
 
-      document.getElementById('btn-backup').addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify({ store, products, history }, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `tokoku-backup-${todayKey()}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-        toast('Backup JSON diunduh.');
-      });
-
-      document.getElementById('file-restore').addEventListener('change', (e) => {
+      onEvent('file-restore', 'change', (e) => {
         const f = e.target.files?.[0];
         if (!f) return;
         const r = new FileReader();
@@ -2592,9 +2515,7 @@
             const hasStore = Boolean(data && data.store && typeof data.store === 'object');
             const prodList = Array.isArray(data?.products) ? data.products : [];
             const histList = Array.isArray(data?.history) ? data.history : [];
-            const prodCount = prodList.length;
-            const histCount = histList.length;
-            if (!hasStore && !prodCount && !histCount) {
+            if (!hasStore && !prodList.length && !histList.length) {
               toast('File JSON tidak berisi data TokoKu yang valid.');
               return;
             }
@@ -2608,96 +2529,50 @@
             const optProd = document.getElementById('restore-opt-products');
             const optHist = document.getElementById('restore-opt-history');
             if (optStore) { optStore.checked = hasStore; optStore.disabled = !hasStore; }
-            if (optProd) { optProd.checked = prodCount > 0; optProd.disabled = prodCount === 0; }
-            if (optHist) { optHist.checked = histCount > 0; optHist.disabled = histCount === 0; }
+            if (optProd) { optProd.checked = prodList.length > 0; optProd.disabled = prodList.length === 0; }
+            if (optHist) { optHist.checked = histList.length > 0; optHist.disabled = histList.length === 0; }
 
             const storeDetail = document.getElementById('restore-detail-store');
             if (storeDetail) {
-              if (!hasStore) {
-                storeDetail.textContent = 'Tidak ada data profil toko di file.';
-              } else {
-                const sName = data.store.name || DEFAULT_STORE.name;
-                const sAddr = data.store.address || '-';
-                const sBank = data.store.bank ? ` • Rek: ${data.store.bank}` : '';
-                const sQris = data.store.qris ? ' • QRIS: Ada' : '';
-                storeDetail.textContent = `${sName} — ${sAddr}${sBank}${sQris}`;
-              }
+              storeDetail.textContent = hasStore
+                ? `${data.store.name || DEFAULT_STORE.name} — ${data.store.address || '-'}`
+                : 'Tidak ada data profil toko di file.';
             }
 
             const prodDetail = document.getElementById('restore-detail-products');
             if (prodDetail) {
-              prodDetail.innerHTML = prodCount
-                ? prodList.map((p, idx) => {
-                    const pName = p?.name || `Produk ${idx + 1}`;
-                    const pStock = Number(p?.stock || 0);
-                    const pUnit = p?.unit || 'pcs';
-                    return `<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;background:var(--surface-alt);cursor:pointer;">
+              prodDetail.innerHTML = prodList.length
+                ? prodList.map((p, idx) => `
+                    <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;background:var(--surface-alt);cursor:pointer;">
                       <span style="display:flex;align-items:center;gap:6px;min-width:0;">
                         <input type="checkbox" class="restore-prod-item" data-idx="${idx}" checked />
-                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pName)}</span>
+                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p?.name || `Produk ${idx + 1}`)}</span>
                       </span>
-                      <span class="prod-meta" style="white-space:nowrap;">${pStock} ${esc(pUnit)} • ${rp(p?.price || 0)}</span>
-                    </label>`;
-                  }).join('')
+                      <span class="prod-meta" style="white-space:nowrap;">${Number(p?.stock || 0)} ${esc(p?.unit || 'pcs')} • ${rp(p?.price || 0)}</span>
+                    </label>
+                  `).join('')
                 : '<div class="prod-meta">Tidak ada produk di file.</div>';
             }
 
             const histDetail = document.getElementById('restore-detail-history');
             if (histDetail) {
-              histDetail.innerHTML = histCount
-                ? histList.map((t, idx) => {
-                    const tId = t?.id || `TRX-${idx + 1}`;
-                    const tTime = t?.time || '';
-                    const tTotal = rp(t?.total || 0);
-                    return `<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;background:var(--surface-alt);cursor:pointer;">
+              histDetail.innerHTML = histList.length
+                ? histList.map((t, idx) => `
+                    <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;background:var(--surface-alt);cursor:pointer;">
                       <span style="display:flex;align-items:center;gap:6px;min-width:0;">
                         <input type="checkbox" class="restore-hist-item" data-idx="${idx}" checked />
-                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>${esc(tId)}</strong> ${esc(tTime)}</span>
+                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>${esc(t?.id || `TRX-${idx + 1}`)}</strong> ${esc(t?.time || '')}</span>
                       </span>
-                      <span class="prod-meta" style="white-space:nowrap;">${tTotal}</span>
-                    </label>`;
-                  }).join('')
+                      <span class="prod-meta" style="white-space:nowrap;">${rp(t?.total || 0)}</span>
+                    </label>
+                  `).join('')
                 : '<div class="prod-meta">Tidak ada riwayat transaksi di file.</div>';
             }
 
-            const syncParentChecks = () => {
-              const prodBoxes = [...document.querySelectorAll('.restore-prod-item')];
-              if (optProd && prodBoxes.length) optProd.checked = prodBoxes.some((b) => b.checked);
-              const histBoxes = [...document.querySelectorAll('.restore-hist-item')];
-              if (optHist && histBoxes.length) optHist.checked = histBoxes.some((b) => b.checked);
-            };
-
-            optProd?.addEventListener('change', () => {
-              document.querySelectorAll('.restore-prod-item').forEach((b) => { b.checked = optProd.checked; });
-            }, { once: true });
-            optHist?.addEventListener('change', () => {
-              document.querySelectorAll('.restore-hist-item').forEach((b) => { b.checked = optHist.checked; });
-            }, { once: true });
-
-            document.querySelectorAll('.restore-prod-item').forEach((b) => b.addEventListener('change', syncParentChecks));
-            document.querySelectorAll('.restore-hist-item').forEach((b) => b.addEventListener('change', syncParentChecks));
-
-            document.getElementById('restore-prod-all')?.addEventListener('click', () => {
-              document.querySelectorAll('.restore-prod-item').forEach((b) => { b.checked = true; });
-              if (optProd) optProd.checked = true;
-            });
-            document.getElementById('restore-prod-none')?.addEventListener('click', () => {
-              document.querySelectorAll('.restore-prod-item').forEach((b) => { b.checked = false; });
-              if (optProd) optProd.checked = false;
-            });
-            document.getElementById('restore-hist-all')?.addEventListener('click', () => {
-              document.querySelectorAll('.restore-hist-item').forEach((b) => { b.checked = true; });
-              if (optHist) optHist.checked = true;
-            });
-            document.getElementById('restore-hist-none')?.addEventListener('click', () => {
-              document.querySelectorAll('.restore-hist-item').forEach((b) => { b.checked = false; });
-              if (optHist) optHist.checked = false;
-            });
-
             const lblProd = document.getElementById('restore-lbl-products');
             const lblHist = document.getElementById('restore-lbl-history');
-            if (lblProd) lblProd.innerHTML = `<strong>Produk &amp; Stok</strong> (${prodCount} item)`;
-            if (lblHist) lblHist.innerHTML = `<strong>Riwayat Transaksi</strong> (${histCount} transaksi)`;
+            if (lblProd) lblProd.innerHTML = `<strong>Produk &amp; Stok</strong> (${prodList.length} item)`;
+            if (lblHist) lblHist.innerHTML = `<strong>Riwayat Transaksi</strong> (${histList.length} transaksi)`;
 
             const sumEl = document.getElementById('restore-summary');
             if (sumEl) sumEl.textContent = `File: ${f.name} — pilih kategori atau item spesifik yang ingin direstore.`;
