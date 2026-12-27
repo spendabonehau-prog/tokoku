@@ -31,7 +31,7 @@
       background: var(--bg);
       color: var(--ink);
     }
-    button, input, select { font: inherit; color: inherit; }
+    button, input, select, textarea { font: inherit; color: inherit; }
     button { cursor: pointer; background: transparent; border: 0; }
     .hidden { display: none !important; }
 
@@ -69,6 +69,7 @@
     }
     .tab-btn.active { background: #fff; color: var(--brand-dark); }
     .hdr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .hdr-actions .btn { white-space: nowrap; }
     .hdr-toggle-btn { display: none; }
     .hdr-reopen-btn {
       display: none;
@@ -309,7 +310,7 @@
       position: fixed;
       right: 16px;
       bottom: 16px;
-      z-index: 60;
+      z-index: 70;
       background: var(--ink);
       color: #fff;
       padding: 10px 14px;
@@ -360,9 +361,9 @@
       </div>
       <div class="hdr-actions">
         <button type="button" class="btn light" id="btn-store">Profil Toko</button>
-        <button type="button" class="btn" id="btn-backup">Backup JSON</button>
+        <button type="button" class="btn" id="btn-share-json">Kirim Backup</button>
         <label class="btn" for="file-restore">Restore</label>
-        <input type="file" id="file-restore" accept="application/json,.json" class="hidden" />
+        <input type="file" id="file-restore" accept="application/json,.json,text/plain,.txt" class="hidden" />
         <button type="button" class="btn hdr-toggle-btn" id="btn-toggle-header" aria-expanded="true">Sembunyikan Header</button>
       </div>
     </div>
@@ -374,10 +375,10 @@
       <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
         <div>
           <strong id="backup-alert-title" style="color: var(--danger);">Pengingat Backup Data</strong>
-          <div class="prod-meta" id="backup-alert-desc">Disarankan melakukan Backup JSON secara berkala agar data produk dan riwayat transaksi aman.</div>
+          <div class="prod-meta" id="backup-alert-desc">Kirim backup teks/JSON ke WhatsApp atau catatan agar data aman.</div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-          <button type="button" class="btn primary sm" id="btn-alert-backup">Backup JSON Sekarang</button>
+          <button type="button" class="btn primary sm" id="btn-alert-backup">Kirim Backup Sekarang</button>
           <button type="button" class="btn outline sm" id="btn-dismiss-backup-alert">Nanti</button>
         </div>
       </div>
@@ -521,6 +522,25 @@
       </div>
     </section>
   </main>
+
+  <!-- Modal Backup Manual / WhatsApp -->
+  <div class="modal-backdrop hidden" id="modal-backup">
+    <div class="modal" style="max-width: 560px;">
+      <div class="modal-hdr">
+        <strong>Backup Data TokoKu</strong>
+        <button type="button" id="close-modal-backup">&times;</button>
+      </div>
+      <div class="prod-meta" style="margin-bottom: 8px;">
+        Salin teks JSON di bawah lalu tempel ke WhatsApp/Catatan, atau buka WhatsApp langsung jika ukurannya muat.
+      </div>
+      <textarea id="backup-text-area" class="input" rows="10" readonly style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;"></textarea>
+      <div class="modal-foot">
+        <button type="button" class="btn outline" id="btn-copy-backup-modal">Salin Teks</button>
+        <button type="button" class="btn primary" id="btn-wa-backup-modal">Buka WhatsApp</button>
+        <button type="button" class="btn outline" id="done-modal-backup">Tutup</button>
+      </div>
+    </div>
+  </div>
 
   <div class="modal-backdrop hidden" id="modal-produk">
     <div class="modal">
@@ -828,6 +848,7 @@
         history: 'tokoku_clean_history_v1',
         store: 'tokoku_clean_store_v1',
         lastBackup: 'tokoku_clean_last_backup_v1',
+        lastChange: 'tokoku_clean_last_change_v1',
       };
 
       const DEFAULT_STORE = { name: 'TokoKu', address: 'Jl. Nusantara No. 12', bank: '', qris: '' };
@@ -849,15 +870,18 @@
       function load(key, fallback) {
         try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
       }
-      function save(key, val) {
+      function save(key, val, opts = {}) {
         try {
           localStorage.setItem(key, JSON.stringify(val));
+          if (!opts.silentChange && key !== KEYS.lastBackup && key !== KEYS.lastChange) {
+            try { localStorage.setItem(KEYS.lastChange, JSON.stringify(new Date().toISOString())); } catch {}
+          }
           storageFullWarning = false;
           renderBackupAlert();
         } catch {
           storageFullWarning = true;
           renderBackupAlert();
-          toast('Penyimpanan penuh! Segera Backup JSON.');
+          toast('Penyimpanan penuh! Segera Kirim Backup.');
         }
       }
 
@@ -1095,6 +1119,7 @@
       let productReportMode = 'all';
       let storageFullWarning = false;
       let backupAlertDismissedForSession = false;
+      let lastBackupPayloadText = '';
 
       function getStorageUsageRatio() {
         try {
@@ -1117,36 +1142,41 @@
         if (!card || !title || !desc) return;
 
         const lastBackupRaw = load(KEYS.lastBackup, '');
+        const lastChangeRaw = load(KEYS.lastChange, '');
         const lastBackupMs = lastBackupRaw ? Date.parse(lastBackupRaw) : 0;
+        const lastChangeMs = lastChangeRaw ? Date.parse(lastChangeRaw) : 0;
         const daysSinceBackup = lastBackupMs ? (Date.now() - lastBackupMs) / (1000 * 60 * 60 * 24) : Infinity;
         const nearFull = getStorageUsageRatio() >= 0.75;
         const hasLocalData = history.length > 0 || products.length > 0;
-        const overdueBackup = hasLocalData && (!lastBackupMs || daysSinceBackup >= 7);
+        const hasUnsavedChanges = hasLocalData && (!lastBackupMs || (lastChangeMs > lastBackupMs));
+        const overdueBackup = hasLocalData && (!lastBackupMs || daysSinceBackup >= 1);
 
         if (storageFullWarning) {
           title.textContent = 'Memori Penyimpanan Penuh — Segera Backup!';
-          desc.textContent = 'Data baru tidak bisa tersimpan ke browser. Lakukan Backup JSON sekarang, lalu hapus riwayat lama jika perlu.';
+          desc.textContent = 'Data baru tidak bisa tersimpan ke browser. Kirim Backup sekarang, lalu hapus riwayat lama jika perlu.';
           card.classList.remove('hidden');
           return;
         }
 
-        if (backupAlertDismissedForSession) {
+        if (backupAlertDismissedForSession && !nearFull) {
           card.classList.add('hidden');
           return;
         }
 
         if (nearFull) {
           title.textContent = 'Penyimpanan Hampir Penuh — Lakukan Backup';
-          desc.textContent = 'Kapasitas penyimpanan lokal sudah tinggi. Unduh Backup JSON agar data tidak berisiko gagal tersimpan.';
+          desc.textContent = 'Kapasitas penyimpanan lokal sudah tinggi. Kirim Backup agar data tidak berisiko gagal tersimpan.';
           card.classList.remove('hidden');
           return;
         }
 
-        if (overdueBackup) {
-          title.textContent = 'Pengingat Backup Mingguan';
-          desc.textContent = lastBackupMs
-            ? `Terakhir backup ${Math.floor(daysSinceBackup)} hari lalu. Lakukan Backup JSON untuk keamanan data.`
-            : 'Anda belum pernah melakukan Backup JSON. Disarankan backup sekarang.';
+        if (hasUnsavedChanges || overdueBackup) {
+          title.textContent = 'Pengingat Backup Data';
+          desc.textContent = !lastBackupMs
+            ? 'Data lokal belum di-backup. Kirim Backup ke WhatsApp atau catatan agar aman.'
+            : hasUnsavedChanges
+              ? 'Ada perubahan produk atau transaksi sejak backup terakhir. Kirim Backup sekarang.'
+              : `Terakhir backup ${Math.floor(daysSinceBackup)} hari lalu. Kirim Backup untuk keamanan data.`;
           card.classList.remove('hidden');
           return;
         }
@@ -1154,18 +1184,83 @@
         card.classList.add('hidden');
       }
 
-      function triggerBackupDownload() {
-        const blob = new Blob([JSON.stringify({ store, products, history }, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `tokoku-backup-${todayKey()}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
+      function getBackupPayload() {
+        const fileName = `tokoku-backup-${todayKey()}.json`;
+        const compactProducts = products.map((p) => {
+          if (!p || !p.photo) return p;
+          const { photo, ...rest } = p;
+          return { ...rest, photoOmitted: true };
+        });
+        const compactStore = store?.qris ? { ...store, qris: '' } : store;
+        const jsonCompact = JSON.stringify({ store: compactStore, products: compactProducts, history });
+        const jsonPretty = JSON.stringify({ store, products, history }, null, 2);
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+        const text = `${storeName} — Backup (${todayKey()})\nProduk: ${products.length} • Riwayat: ${history.length}\n${jsonCompact}`;
+        return { fileName, payload: jsonPretty, text };
+      }
+
+      function markBackupSaved(msg) {
         save(KEYS.lastBackup, new Date().toISOString());
         backupAlertDismissedForSession = false;
         renderBackupAlert();
-        toast('Backup JSON diunduh.');
+        toast(msg);
+      }
+
+      function openBackupModal(text) {
+        lastBackupPayloadText = text;
+        const area = document.getElementById('backup-text-area');
+        if (area) area.value = text;
+        document.getElementById('modal-backup')?.classList.remove('hidden');
+      }
+
+      async function copyTextSafe(text) {
+        try {
+          if (navigator?.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch {}
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand('copy');
+          ta.remove();
+          return ok;
+        } catch {
+          return false;
+        }
+      }
+
+      // Meniru pola Kirim Struk / Kirim Produk (teks share -> wa.me -> salin/modal)
+      async function shareBackupJson() {
+  const { text, payload } = getBackupPayload();
+  const compactJson = JSON.stringify({
+    store: store?.qris ? { ...store, qris: '' } : store,
+    products: products.map((p) => {
+      if (!p || !p.photo) return p;
+            const { photo, ...rest } = p;
+            return { ...rest, photoOmitted: true };
+          }),
+          history,
+        });
+
+        // Sama seperti Kirim Laporan: langsung buka WhatsApp (wa.me) jika muat
+        if (compactJson.length <= 3800) {
+          const url = `https://wa.me/?text=${encodeURIComponent(compactJson)}`;
+          window.open(url, '_blank', 'noopener,noreferrer');
+          markBackupSaved('WhatsApp backup dibuka.');
+          return;
+        }
+
+        // Jika data terlalu panjang untuk URL WhatsApp, salin & buka modal manual
+        const copied = await copyTextSafe(payload);
+        openBackupModal(payload);
+        markBackupSaved(copied ? 'Backup disalin ke clipboard (data panjang).' : 'Tampilkan backup untuk disalin.');
       }
 
       function onEvent(targetOrId, eventName, handler) {
@@ -1173,11 +1268,28 @@
         if (el) el.addEventListener(eventName, handler);
       }
 
-      onEvent('btn-backup', 'click', triggerBackupDownload);
-      onEvent('btn-alert-backup', 'click', triggerBackupDownload);
+      onEvent('btn-share-json', 'click', shareBackupJson);
+      onEvent('btn-alert-backup', 'click', shareBackupJson);
       onEvent('btn-dismiss-backup-alert', 'click', () => {
         backupAlertDismissedForSession = true;
         renderBackupAlert();
+      });
+
+      const closeBackupModal = () => document.getElementById('modal-backup')?.classList.add('hidden');
+      onEvent('close-modal-backup', 'click', closeBackupModal);
+      onEvent('done-modal-backup', 'click', closeBackupModal);
+      onEvent('modal-backup', 'click', (e) => {
+        if (e.target === e.currentTarget) closeBackupModal();
+      });
+      onEvent('btn-copy-backup-modal', 'click', async () => {
+        const val = document.getElementById('backup-text-area')?.value || lastBackupPayloadText;
+        const ok = await copyTextSafe(val);
+        toast(ok ? 'Teks backup disalin.' : 'Gagal menyalin otomatis, salin manual.');
+      });
+      onEvent('btn-wa-backup-modal', 'click', () => {
+        const val = document.getElementById('backup-text-area')?.value || lastBackupPayloadText;
+        const shortVal = val.length > 3800 ? val.slice(0, 3800) : val;
+        window.open(`https://wa.me/?text=${encodeURIComponent(shortVal)}`, '_blank', 'noopener,noreferrer');
       });
 
       let toastTimer = null;
@@ -2505,18 +2617,30 @@
         if (e.target === e.currentTarget) closeReceiptModal();
       });
 
+      function extractJsonFromText(raw) {
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) return null;
+        try { return JSON.parse(trimmed); } catch {}
+        const start = trimmed.indexOf('{');
+        const end = trimmed.lastIndexOf('}');
+        if (start >= 0 && end > start) {
+          return JSON.parse(trimmed.slice(start, end + 1));
+        }
+        throw new Error('Format tidak valid');
+      }
+
       onEvent('file-restore', 'change', (e) => {
         const f = e.target.files?.[0];
         if (!f) return;
         const r = new FileReader();
         r.onload = () => {
           try {
-            const data = JSON.parse(String(r.result || '{}'));
+            const data = extractJsonFromText(r.result);
             const hasStore = Boolean(data && data.store && typeof data.store === 'object');
             const prodList = Array.isArray(data?.products) ? data.products : [];
             const histList = Array.isArray(data?.history) ? data.history : [];
             if (!hasStore && !prodList.length && !histList.length) {
-              toast('File JSON tidak berisi data TokoKu yang valid.');
+              toast('File/teks tidak berisi data TokoKu yang valid.');
               return;
             }
             pendingRestoreData = {
@@ -2575,9 +2699,9 @@
             if (lblHist) lblHist.innerHTML = `<strong>Riwayat Transaksi</strong> (${histList.length} transaksi)`;
 
             const sumEl = document.getElementById('restore-summary');
-            if (sumEl) sumEl.textContent = `File: ${f.name} — pilih kategori atau item spesifik yang ingin direstore.`;
+            if (sumEl) sumEl.textContent = `Sumber: ${f.name} — pilih kategori atau item spesifik yang ingin direstore.`;
             document.getElementById('modal-restore')?.classList.remove('hidden');
-          } catch { toast('File JSON tidak valid.'); }
+          } catch { toast('File/teks backup tidak valid.'); }
         };
         r.readAsText(f);
         e.target.value = '';
@@ -2606,12 +2730,18 @@
         }
         const applied = [];
         if (useStore && pendingRestoreData.store) {
-          store = { ...DEFAULT_STORE, ...pendingRestoreData.store };
+          store = { ...DEFAULT_STORE, ...store, ...pendingRestoreData.store, qris: pendingRestoreData.store.qris || store.qris || '' };
           save(KEYS.store, store);
           applied.push('Profil Toko');
         }
         if (useProd && Array.isArray(pendingRestoreData.products)) {
-          products = pendingRestoreData.products.filter((_, idx) => selectedProdIdxs.has(idx));
+          const prevById = new Map(products.map((p) => [p.id, p]));
+          products = pendingRestoreData.products
+            .filter((_, idx) => selectedProdIdxs.has(idx))
+            .map((p) => ({
+              ...p,
+              photo: p?.photo || (p?.photoOmitted ? prevById.get(p.id)?.photo || '' : ''),
+            }));
           cart = [];
           save(KEYS.products, products);
           applied.push(`Produk (${products.length})`);
