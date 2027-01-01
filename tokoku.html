@@ -361,6 +361,7 @@
       </div>
       <div class="hdr-actions">
         <button type="button" class="btn light" id="btn-store">Profil Toko</button>
+        <button type="button" class="btn" id="btn-export-json">Unduh JSON</button>
         <button type="button" class="btn" id="btn-share-json">Kirim Backup</button>
         <label class="btn" for="file-restore">Restore</label>
         <input type="file" id="file-restore" accept="application/json,.json,text/plain,.txt" class="hidden" />
@@ -375,9 +376,10 @@
       <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
         <div>
           <strong id="backup-alert-title" style="color: var(--danger);">Pengingat Backup Data</strong>
-          <div class="prod-meta" id="backup-alert-desc">Kirim backup teks/JSON ke WhatsApp atau catatan agar data aman.</div>
+          <div class="prod-meta" id="backup-alert-desc">Unduh file JSON atau kirim backup teks ke WhatsApp agar data aman.</div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+          <button type="button" class="btn outline sm" id="btn-alert-export">Unduh JSON</button>
           <button type="button" class="btn primary sm" id="btn-alert-backup">Kirim Backup Sekarang</button>
           <button type="button" class="btn outline sm" id="btn-dismiss-backup-alert">Nanti</button>
         </div>
@@ -471,7 +473,7 @@
       <div class="card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
         <div>
           <strong>Daftar Produk &amp; Stok</strong>
-          <div class="prod-meta">Kelola nama produk, modal, harga jual, dan stok.</div>
+          <div class="prod-meta">Kelola kategori, nama produk, modal, harga jual, dan stok.</div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
           <button type="button" class="btn outline" id="btn-print-products">Cetak Daftar Produk</button>
@@ -531,13 +533,29 @@
         <button type="button" id="close-modal-backup">&times;</button>
       </div>
       <div class="prod-meta" style="margin-bottom: 8px;">
-        Salin teks JSON di bawah lalu tempel ke WhatsApp/Catatan, atau buka WhatsApp langsung jika ukurannya muat.
+        Gunakan <strong>Unduh JSON</strong> agar foto produk &amp; QRIS tetap utuh, atau salin teks JSON di bawah ke WhatsApp/Catatan.
       </div>
       <textarea id="backup-text-area" class="input" rows="10" readonly style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;"></textarea>
       <div class="modal-foot">
+        <button type="button" class="btn outline" id="btn-download-backup-modal">Unduh JSON</button>
         <button type="button" class="btn outline" id="btn-copy-backup-modal">Salin Teks</button>
         <button type="button" class="btn primary" id="btn-wa-backup-modal">Buka WhatsApp</button>
         <button type="button" class="btn outline" id="done-modal-backup">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Destruktif -->
+  <div class="modal-backdrop hidden" id="modal-confirm">
+    <div class="modal" style="max-width: 400px;">
+      <div class="modal-hdr">
+        <strong id="confirm-title">Konfirmasi</strong>
+        <button type="button" id="close-modal-confirm">&times;</button>
+      </div>
+      <div class="prod-meta" id="confirm-message" style="font-size: 13px; color: var(--ink);"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn outline" id="btn-confirm-cancel">Batal</button>
+        <button type="button" class="btn danger" id="btn-confirm-ok">Ya, Lanjutkan</button>
       </div>
     </div>
   </div>
@@ -556,6 +574,20 @@
             <input type="text" id="prod-name" class="input" required placeholder="Contoh: Kopi Susu" />
           </div>
           <div>
+            <label class="lbl" for="prod-category">Kategori</label>
+            <input type="text" id="prod-category" class="input" list="prod-category-options" placeholder="Contoh: Makanan / Minuman" />
+            <datalist id="prod-category-options">
+              <option value="Makanan"></option>
+              <option value="Minuman"></option>
+              <option value="Sembako"></option>
+              <option value="Umum"></option>
+            </datalist>
+          </div>
+          <div>
+            <label class="lbl" for="prod-unit">Satuan</label>
+            <input type="text" id="prod-unit" class="input" placeholder="Contoh: kg / pcs" />
+          </div>
+          <div>
             <label class="lbl" for="prod-cost">Modal / <span data-unit-label>satuan</span></label>
             <input type="number" id="prod-cost" class="input" min="0" step="any" required placeholder="0" />
           </div>
@@ -569,10 +601,6 @@
             <div class="prod-meta" id="prod-stock-hint" style="margin-top: 4px;"></div>
           </div>
           <div>
-            <label class="lbl" for="prod-unit">Satuan</label>
-            <input type="text" id="prod-unit" class="input" placeholder="Contoh: kg / pcs" />
-          </div>
-          <div class="full">
             <label class="lbl" for="prod-emoji">Emoji</label>
             <input type="text" id="prod-emoji" class="input" value="📦" />
           </div>
@@ -600,6 +628,7 @@
           <div class="full">
             <label class="lbl" for="prod-grosir-price">Harga Paket Grosir</label>
             <input type="number" id="prod-grosir-price" class="input" min="0" step="any" placeholder="Contoh: 210000" />
+            <div class="prod-meta" id="prod-grosir-unit-hint" style="margin-top: 4px;"></div>
           </div>
         </div>
         <div class="modal-foot">
@@ -867,6 +896,12 @@
       function esc(s) {
         return String(s || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
       }
+      function sanitizeImageSrc(src) {
+        const s = String(src || '').trim();
+        if (!s) return '';
+        if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+        return '';
+      }
       function load(key, fallback) {
         try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
       }
@@ -881,9 +916,55 @@
         } catch {
           storageFullWarning = true;
           renderBackupAlert();
-          toast('Penyimpanan penuh! Segera Kirim Backup.');
+          toast('Penyimpanan penuh! Unduh JSON atau Kirim Backup.');
         }
       }
+
+      function onEvent(targetOrId, eventName, handler) {
+        const el = typeof targetOrId === 'string' ? document.getElementById(targetOrId) : targetOrId;
+        if (el) el.addEventListener(eventName, handler);
+      }
+
+      let toastTimer = null;
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = String(msg || '');
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      let pendingConfirmCallback = null;
+      function openConfirmModal({ title, message, okLabel, onConfirm }) {
+        const modal = document.getElementById('modal-confirm');
+        if (!modal) {
+          if (typeof onConfirm === 'function') onConfirm();
+          return;
+        }
+        const tEl = document.getElementById('confirm-title');
+        const mEl = document.getElementById('confirm-message');
+        const okEl = document.getElementById('btn-confirm-ok');
+        if (tEl) tEl.textContent = title || 'Konfirmasi';
+        if (mEl) mEl.textContent = message || 'Yakin ingin melanjutkan?';
+        if (okEl) okEl.textContent = okLabel || 'Ya, Lanjutkan';
+        pendingConfirmCallback = typeof onConfirm === 'function' ? onConfirm : null;
+        modal.classList.remove('hidden');
+      }
+      function closeConfirmModal() {
+        pendingConfirmCallback = null;
+        document.getElementById('modal-confirm')?.classList.add('hidden');
+      }
+      onEvent('close-modal-confirm', 'click', closeConfirmModal);
+      onEvent('btn-confirm-cancel', 'click', closeConfirmModal);
+      onEvent('modal-confirm', 'click', (e) => {
+        if (e.target === e.currentTarget) closeConfirmModal();
+      });
+      onEvent('btn-confirm-ok', 'click', () => {
+        const cb = pendingConfirmCallback;
+        closeConfirmModal();
+        if (cb) cb();
+      });
 
       function resizeImageFile(file, maxSize = 320, quality = 0.78) {
         return new Promise((resolve, reject) => {
@@ -923,11 +1004,12 @@
 
       function renderProductVisual(prod, sizeClass = 'catalog') {
         const emoji = esc(prod?.emoji || '📦');
-        if (prod?.photo) {
+        const safePhoto = sanitizeImageSrc(prod?.photo);
+        if (safePhoto) {
           if (sizeClass === 'table') {
-            return `<img src="${prod.photo}" alt="${esc(prod.name || 'Produk')}" style="width:32px;height:32px;border-radius:7px;object-fit:cover;flex-shrink:0;" />`;
+            return `<img src="${safePhoto}" alt="${esc(prod.name || 'Produk')}" style="width:32px;height:32px;border-radius:7px;object-fit:cover;flex-shrink:0;" />`;
           }
-          return `<img src="${prod.photo}" alt="${esc(prod.name || 'Produk')}" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
+          return `<img src="${safePhoto}" alt="${esc(prod.name || 'Produk')}" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
         }
         return sizeClass === 'table' ? `<span>${emoji}</span>` : emoji;
       }
@@ -946,6 +1028,203 @@
         const suffix = String(id || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase() || '0001';
         return `${catCode}-${nameCode}-${suffix}`;
       }
+
+      let store = { ...DEFAULT_STORE, ...load(KEYS.store, DEFAULT_STORE) };
+      store.qris = sanitizeImageSrc(store.qris);
+      let products = load(KEYS.products, DEFAULT_PRODUCTS).map((p) => ({
+        ...p,
+        photo: sanitizeImageSrc(p?.photo),
+      }));
+      let history = load(KEYS.history, []);
+      let cart = [];
+      let payMethod = 'Tunai';
+      let category = 'Semua';
+      let query = '';
+      let activeReceipt = null;
+      let pendingQris = '';
+      let pendingPhotoDataUrl = '';
+      let stockOrderItems = [];
+      let pendingRestoreData = null;
+      let stockReportMode = 'all';
+      let productReportMode = 'all';
+      let storageFullWarning = false;
+      let backupAlertDismissedForSession = false;
+      let lastBackupPayloadText = '';
+
+      function getStorageUsageRatio() {
+        try {
+          let totalChars = 0;
+          for (let i = 0; i < localStorage.length; i += 1) {
+            const k = localStorage.key(i);
+            const v = k ? localStorage.getItem(k) : '';
+            totalChars += (k?.length || 0) + (v?.length || 0);
+          }
+          return totalChars / 2600000;
+        } catch {
+          return 0;
+        }
+      }
+
+      function renderBackupAlert() {
+        const card = document.getElementById('backup-alert-card');
+        const title = document.getElementById('backup-alert-title');
+        const desc = document.getElementById('backup-alert-desc');
+        if (!card || !title || !desc) return;
+
+        const lastBackupRaw = load(KEYS.lastBackup, '');
+        const lastChangeRaw = load(KEYS.lastChange, '');
+        const lastBackupMs = lastBackupRaw ? Date.parse(lastBackupRaw) : 0;
+        const lastChangeMs = lastChangeRaw ? Date.parse(lastChangeRaw) : 0;
+        const daysSinceBackup = lastBackupMs ? (Date.now() - lastBackupMs) / (1000 * 60 * 60 * 24) : Infinity;
+        const nearFull = getStorageUsageRatio() >= 0.75;
+        const hasLocalData = history.length > 0 || products.length > 0;
+        const hasUnsavedChanges = hasLocalData && (!lastBackupMs || (lastChangeMs > lastBackupMs));
+        const overdueBackup = hasLocalData && (!lastBackupMs || daysSinceBackup >= 1);
+
+        if (storageFullWarning) {
+          title.textContent = 'Memori Penyimpanan Penuh — Segera Backup!';
+          desc.textContent = 'Data baru tidak bisa tersimpan ke browser. Unduh JSON atau Kirim Backup sekarang.';
+          card.classList.remove('hidden');
+          return;
+        }
+        if (backupAlertDismissedForSession && !nearFull) {
+          card.classList.add('hidden');
+          return;
+        }
+        if (nearFull) {
+          title.textContent = 'Penyimpanan Hampir Penuh — Lakukan Backup';
+          desc.textContent = 'Kapasitas penyimpanan lokal sudah tinggi. Unduh JSON agar data tidak berisiko gagal tersimpan.';
+          card.classList.remove('hidden');
+          return;
+        }
+        if (hasUnsavedChanges || overdueBackup) {
+          title.textContent = 'Pengingat Backup Data';
+          desc.textContent = !lastBackupMs
+            ? 'Data lokal belum di-backup. Unduh file JSON atau kirim backup teks ke WhatsApp.'
+            : hasUnsavedChanges
+              ? 'Ada perubahan produk atau transaksi sejak backup terakhir. Backup sekarang.'
+              : `Terakhir backup ${Math.floor(daysSinceBackup)} hari lalu. Backup untuk keamanan data.`;
+          card.classList.remove('hidden');
+          return;
+        }
+        card.classList.add('hidden');
+      }
+
+      function getBackupPayload() {
+        const fileName = `tokoku-backup-${todayKey()}.json`;
+        const fullPayload = JSON.stringify({
+          version: 2,
+          exportedAt: new Date().toISOString(),
+          store,
+          products,
+          history,
+        }, null, 2);
+
+        const compactProducts = products.map((p) => {
+          if (!p || !p.photo) return p;
+          const { photo, ...rest } = p;
+          return { ...rest, photoOmitted: true };
+        });
+        const compactStore = store?.qris ? { ...store, qris: '' } : store;
+        const compactJson = JSON.stringify({ store: compactStore, products: compactProducts, history });
+        return { fileName, fullPayload, compactJson };
+      }
+
+      function markBackupSaved(msg) {
+        save(KEYS.lastBackup, new Date().toISOString());
+        backupAlertDismissedForSession = false;
+        renderBackupAlert();
+        toast(msg);
+      }
+
+      function exportBackupJsonFile() {
+        const { fileName, fullPayload } = getBackupPayload();
+        try {
+          const blob = new Blob([fullPayload], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          markBackupSaved(`File ${fileName} diunduh.`);
+        } catch {
+          openBackupModal(fullPayload);
+          toast('Gagal mengunduh otomatis, salin JSON dari modal.');
+        }
+      }
+
+      function openBackupModal(text) {
+        lastBackupPayloadText = text;
+        const area = document.getElementById('backup-text-area');
+        if (area) area.value = text;
+        document.getElementById('modal-backup')?.classList.remove('hidden');
+      }
+
+      async function copyTextSafe(text) {
+        try {
+          if (navigator?.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch {}
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand('copy');
+          ta.remove();
+          return ok;
+        } catch {
+          return false;
+        }
+      }
+
+      async function shareBackupJson() {
+        const { compactJson, fullPayload } = getBackupPayload();
+        if (compactJson.length <= 3800) {
+          const url = `https://wa.me/?text=${encodeURIComponent(compactJson)}`;
+          window.open(url, '_blank', 'noopener,noreferrer');
+          markBackupSaved('WhatsApp backup dibuka (tanpa foto/QRIS).');
+          return;
+        }
+        const copied = await copyTextSafe(fullPayload);
+        openBackupModal(fullPayload);
+        markBackupSaved(copied ? 'JSON lengkap disalin ke clipboard.' : 'Tampilkan JSON lengkap untuk disalin.');
+      }
+
+      onEvent('btn-export-json', 'click', exportBackupJsonFile);
+      onEvent('btn-alert-export', 'click', exportBackupJsonFile);
+      onEvent('btn-download-backup-modal', 'click', exportBackupJsonFile);
+      onEvent('btn-share-json', 'click', shareBackupJson);
+      onEvent('btn-alert-backup', 'click', shareBackupJson);
+      onEvent('btn-dismiss-backup-alert', 'click', () => {
+        backupAlertDismissedForSession = true;
+        renderBackupAlert();
+      });
+
+      const closeBackupModal = () => document.getElementById('modal-backup')?.classList.add('hidden');
+      onEvent('close-modal-backup', 'click', closeBackupModal);
+      onEvent('done-modal-backup', 'click', closeBackupModal);
+      onEvent('modal-backup', 'click', (e) => {
+        if (e.target === e.currentTarget) closeBackupModal();
+      });
+      onEvent('btn-copy-backup-modal', 'click', async () => {
+        const val = document.getElementById('backup-text-area')?.value || lastBackupPayloadText;
+        const ok = await copyTextSafe(val);
+        toast(ok ? 'Teks backup disalin.' : 'Gagal menyalin otomatis, salin manual.');
+      });
+      onEvent('btn-wa-backup-modal', 'click', () => {
+        const val = document.getElementById('backup-text-area')?.value || lastBackupPayloadText;
+        const shortVal = val.length > 3800 ? val.slice(0, 3800) : val;
+        window.open(`https://wa.me/?text=${encodeURIComponent(shortVal)}`, '_blank', 'noopener,noreferrer');
+      });
 
       function renderHeader() {
         const name = formatStoreName(store?.name ?? DEFAULT_STORE.name);
@@ -994,6 +1273,58 @@
         });
       }
 
+      function renderProdPhotoPreview(src, emoji = '📦') {
+        const preview = document.getElementById('prod-photo-preview');
+        const meta = document.getElementById('prod-photo-meta');
+        if (!preview) return;
+        const safeSrc = sanitizeImageSrc(src);
+        if (safeSrc) {
+          preview.innerHTML = `<img src="${safeSrc}" alt="Foto Produk" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
+          if (meta) meta.textContent = 'Foto aktif (JPEG kecil)';
+        } else {
+          preview.textContent = emoji || '📦';
+          if (meta) meta.textContent = 'Maks 320px (JPEG otomatis)';
+        }
+      }
+
+      function syncProdUnitLabels() {
+        const unit = (document.getElementById('prod-unit')?.value || '').trim();
+        const stockRaw = document.getElementById('prod-stock')?.value ?? '';
+        const stock = Math.max(0, Number(stockRaw || 0));
+        const retailPrice = Math.max(0, Number(document.getElementById('prod-price')?.value || 0));
+        const grosirQty = Math.max(0, Number(document.getElementById('prod-grosir-qty')?.value || 0));
+        const grosirPrice = Math.max(0, Number(document.getElementById('prod-grosir-price')?.value || 0));
+        const grosirLabel = (document.getElementById('prod-grosir-label')?.value || '').trim();
+
+        document.querySelectorAll('[data-unit-label]').forEach((el) => {
+          el.textContent = unit || 'satuan';
+        });
+
+        const stockHint = document.getElementById('prod-stock-hint');
+        if (stockHint) {
+          stockHint.textContent = stockRaw === '' ? '' : `Stok aktif: ${stock}${unit ? ' ' + unit : ''}`;
+        }
+
+        const grosirHint = document.getElementById('prod-grosir-hint');
+        if (grosirHint) {
+          const pkgText = grosirLabel ? ` "${grosirLabel}"` : '';
+          grosirHint.textContent = grosirQty > 0
+            ? `1x beli grosir${pkgText} memotong ${grosirQty}${unit ? ' ' + unit : ''} dari stok.`
+            : '';
+        }
+
+        const grosirUnitHint = document.getElementById('prod-grosir-unit-hint');
+        if (grosirUnitHint) {
+          if (grosirQty > 0 && grosirPrice > 0) {
+            const perUnit = grosirPrice / grosirQty;
+            const diff = retailPrice > 0 ? Math.round(((retailPrice - perUnit) / retailPrice) * 100) : 0;
+            grosirUnitHint.textContent = `Harga efektif grosir: ${rp(Math.round(perUnit))}/${unit || 'satuan'}${diff > 0 ? ` (hemat ${diff}% dari eceran)` : diff < 0 ? ' (lebih mahal dari eceran)' : ''}.`;
+          } else {
+            grosirUnitHint.textContent = '';
+          }
+        }
+      }
+
       function openProdModal(prodId) {
         const modal = document.getElementById('modal-produk');
         if (!modal) return;
@@ -1006,18 +1337,41 @@
         if (titleEl) titleEl.textContent = prod ? 'Edit Produk' : 'Tambah Produk';
         setVal('prod-id', prod?.id || '');
         setVal('prod-name', prod?.name || '');
+        setVal('prod-category', prod?.category || 'Umum');
+        setVal('prod-unit', prod?.unit || 'pcs');
         setVal('prod-cost', prod ? String(Number(prod.cost || 0)) : '0');
         setVal('prod-price', prod ? String(Number(prod.price || 0)) : '');
         setVal('prod-stock', prod ? String(Number(prod.stock || 0)) : '0');
-        setVal('prod-unit', prod?.unit || 'pcs');
         setVal('prod-emoji', prod?.emoji || '📦');
         setVal('prod-grosir-label', prod?.wholesale?.label || '');
         setVal('prod-grosir-qty', prod?.wholesale?.qty ? String(prod.wholesale.qty) : '');
         setVal('prod-grosir-price', prod?.wholesale?.price ? String(prod.wholesale.price) : '');
-        pendingPhotoDataUrl = prod?.photo || '';
+        pendingPhotoDataUrl = sanitizeImageSrc(prod?.photo);
         renderProdPhotoPreview(pendingPhotoDataUrl, prod?.emoji || '📦');
         syncProdUnitLabels();
         modal.classList.remove('hidden');
+      }
+
+      function closeProductModal() {
+        pendingPhotoDataUrl = '';
+        document.getElementById('modal-produk')?.classList.add('hidden');
+      }
+
+      function buildReceiptText(tx) {
+        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
+        const addr = String(store?.address ?? '').trim();
+        const lines = [
+          storeName,
+          ...(addr ? [addr] : []),
+          `${tx.id || 'TRX'} • ${tx.time || ''}`,
+          '--------------------------------',
+          ...(tx.items || []).map((i) => `${i.name} (${i.qty}x ${i.label || 'pcs'}) = ${rp(Number(i.qty || 0) * Number(i.price || 0))}`),
+          '--------------------------------',
+          `Metode: ${tx.method || 'Tunai'}`,
+          `Total: ${rp(tx.total)}`,
+          ...(tx.method === 'Tunai' ? [`Bayar: ${rp(tx.cash)}`, `Kembali: ${rp(tx.change)}`] : []),
+        ];
+        return lines.join('\n');
       }
 
       function openReceipt(tx) {
@@ -1103,245 +1457,11 @@
         }
       }
 
-      let store = { ...DEFAULT_STORE, ...load(KEYS.store, DEFAULT_STORE) };
-      let products = load(KEYS.products, DEFAULT_PRODUCTS);
-      let history = load(KEYS.history, []);
-      let cart = [];
-      let payMethod = 'Tunai';
-      let category = 'Semua';
-      let query = '';
-      let activeReceipt = null;
-      let pendingQris = '';
-      let pendingPhotoDataUrl = '';
-      let stockOrderItems = [];
-      let pendingRestoreData = null;
-      let stockReportMode = 'all';
-      let productReportMode = 'all';
-      let storageFullWarning = false;
-      let backupAlertDismissedForSession = false;
-      let lastBackupPayloadText = '';
-
-      function getStorageUsageRatio() {
-        try {
-          let totalChars = 0;
-          for (let i = 0; i < localStorage.length; i += 1) {
-            const k = localStorage.key(i);
-            const v = k ? localStorage.getItem(k) : '';
-            totalChars += (k?.length || 0) + (v?.length || 0);
-          }
-          return totalChars / 2600000;
-        } catch {
-          return 0;
-        }
-      }
-
-      function renderBackupAlert() {
-        const card = document.getElementById('backup-alert-card');
-        const title = document.getElementById('backup-alert-title');
-        const desc = document.getElementById('backup-alert-desc');
-        if (!card || !title || !desc) return;
-
-        const lastBackupRaw = load(KEYS.lastBackup, '');
-        const lastChangeRaw = load(KEYS.lastChange, '');
-        const lastBackupMs = lastBackupRaw ? Date.parse(lastBackupRaw) : 0;
-        const lastChangeMs = lastChangeRaw ? Date.parse(lastChangeRaw) : 0;
-        const daysSinceBackup = lastBackupMs ? (Date.now() - lastBackupMs) / (1000 * 60 * 60 * 24) : Infinity;
-        const nearFull = getStorageUsageRatio() >= 0.75;
-        const hasLocalData = history.length > 0 || products.length > 0;
-        const hasUnsavedChanges = hasLocalData && (!lastBackupMs || (lastChangeMs > lastBackupMs));
-        const overdueBackup = hasLocalData && (!lastBackupMs || daysSinceBackup >= 1);
-
-        if (storageFullWarning) {
-          title.textContent = 'Memori Penyimpanan Penuh — Segera Backup!';
-          desc.textContent = 'Data baru tidak bisa tersimpan ke browser. Kirim Backup sekarang, lalu hapus riwayat lama jika perlu.';
-          card.classList.remove('hidden');
-          return;
-        }
-
-        if (backupAlertDismissedForSession && !nearFull) {
-          card.classList.add('hidden');
-          return;
-        }
-
-        if (nearFull) {
-          title.textContent = 'Penyimpanan Hampir Penuh — Lakukan Backup';
-          desc.textContent = 'Kapasitas penyimpanan lokal sudah tinggi. Kirim Backup agar data tidak berisiko gagal tersimpan.';
-          card.classList.remove('hidden');
-          return;
-        }
-
-        if (hasUnsavedChanges || overdueBackup) {
-          title.textContent = 'Pengingat Backup Data';
-          desc.textContent = !lastBackupMs
-            ? 'Data lokal belum di-backup. Kirim Backup ke WhatsApp atau catatan agar aman.'
-            : hasUnsavedChanges
-              ? 'Ada perubahan produk atau transaksi sejak backup terakhir. Kirim Backup sekarang.'
-              : `Terakhir backup ${Math.floor(daysSinceBackup)} hari lalu. Kirim Backup untuk keamanan data.`;
-          card.classList.remove('hidden');
-          return;
-        }
-
-        card.classList.add('hidden');
-      }
-
-      function getBackupPayload() {
-        const fileName = `tokoku-backup-${todayKey()}.json`;
-        const compactProducts = products.map((p) => {
-          if (!p || !p.photo) return p;
-          const { photo, ...rest } = p;
-          return { ...rest, photoOmitted: true };
-        });
-        const compactStore = store?.qris ? { ...store, qris: '' } : store;
-        const jsonCompact = JSON.stringify({ store: compactStore, products: compactProducts, history });
-        const jsonPretty = JSON.stringify({ store, products, history }, null, 2);
-        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
-        const text = `${storeName} — Backup (${todayKey()})\nProduk: ${products.length} • Riwayat: ${history.length}\n${jsonCompact}`;
-        return { fileName, payload: jsonPretty, text };
-      }
-
-      function markBackupSaved(msg) {
-        save(KEYS.lastBackup, new Date().toISOString());
-        backupAlertDismissedForSession = false;
-        renderBackupAlert();
-        toast(msg);
-      }
-
-      function openBackupModal(text) {
-        lastBackupPayloadText = text;
-        const area = document.getElementById('backup-text-area');
-        if (area) area.value = text;
-        document.getElementById('modal-backup')?.classList.remove('hidden');
-      }
-
-      async function copyTextSafe(text) {
-        try {
-          if (navigator?.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            return true;
-          }
-        } catch {}
-        try {
-          const ta = document.createElement('textarea');
-          ta.value = text;
-          ta.setAttribute('readonly', '');
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          const ok = document.execCommand('copy');
-          ta.remove();
-          return ok;
-        } catch {
-          return false;
-        }
-      }
-
-      // Meniru pola Kirim Struk / Kirim Produk (teks share -> wa.me -> salin/modal)
-      async function shareBackupJson() {
-  const { text, payload } = getBackupPayload();
-  const compactJson = JSON.stringify({
-    store: store?.qris ? { ...store, qris: '' } : store,
-    products: products.map((p) => {
-      if (!p || !p.photo) return p;
-            const { photo, ...rest } = p;
-            return { ...rest, photoOmitted: true };
-          }),
-          history,
-        });
-
-        // Sama seperti Kirim Laporan: langsung buka WhatsApp (wa.me) jika muat
-        if (compactJson.length <= 3800) {
-          const url = `https://wa.me/?text=${encodeURIComponent(compactJson)}`;
-          window.open(url, '_blank', 'noopener,noreferrer');
-          markBackupSaved('WhatsApp backup dibuka.');
-          return;
-        }
-
-        // Jika data terlalu panjang untuk URL WhatsApp, salin & buka modal manual
-        const copied = await copyTextSafe(payload);
-        openBackupModal(payload);
-        markBackupSaved(copied ? 'Backup disalin ke clipboard (data panjang).' : 'Tampilkan backup untuk disalin.');
-      }
-
-      function onEvent(targetOrId, eventName, handler) {
-        const el = typeof targetOrId === 'string' ? document.getElementById(targetOrId) : targetOrId;
-        if (el) el.addEventListener(eventName, handler);
-      }
-
-      onEvent('btn-share-json', 'click', shareBackupJson);
-      onEvent('btn-alert-backup', 'click', shareBackupJson);
-      onEvent('btn-dismiss-backup-alert', 'click', () => {
-        backupAlertDismissedForSession = true;
-        renderBackupAlert();
-      });
-
-      const closeBackupModal = () => document.getElementById('modal-backup')?.classList.add('hidden');
-      onEvent('close-modal-backup', 'click', closeBackupModal);
-      onEvent('done-modal-backup', 'click', closeBackupModal);
-      onEvent('modal-backup', 'click', (e) => {
-        if (e.target === e.currentTarget) closeBackupModal();
-      });
-      onEvent('btn-copy-backup-modal', 'click', async () => {
-        const val = document.getElementById('backup-text-area')?.value || lastBackupPayloadText;
-        const ok = await copyTextSafe(val);
-        toast(ok ? 'Teks backup disalin.' : 'Gagal menyalin otomatis, salin manual.');
-      });
-      onEvent('btn-wa-backup-modal', 'click', () => {
-        const val = document.getElementById('backup-text-area')?.value || lastBackupPayloadText;
-        const shortVal = val.length > 3800 ? val.slice(0, 3800) : val;
-        window.open(`https://wa.me/?text=${encodeURIComponent(shortVal)}`, '_blank', 'noopener,noreferrer');
-      });
-
-      let toastTimer = null;
-      function toast(msg) {
-        const el = document.getElementById('toast');
-        if (!el) return;
-        el.textContent = String(msg || '');
-        el.classList.remove('hidden');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
-      }
-
-      function closeProductModal() {
-        pendingPhotoDataUrl = '';
-        document.getElementById('modal-produk')?.classList.add('hidden');
-      }
-
-      function renderProdPhotoPreview(src, emoji = '📦') {
-        const preview = document.getElementById('prod-photo-preview');
-        const meta = document.getElementById('prod-photo-meta');
-        if (!preview) return;
-        if (src) {
-          preview.innerHTML = `<img src="${src}" alt="Foto Produk" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
-          if (meta) meta.textContent = 'Foto aktif (JPEG kecil)';
-        } else {
-          preview.textContent = emoji || '📦';
-          if (meta) meta.textContent = 'Maks 320px (JPEG otomatis)';
-        }
-      }
-
       function syncReportModeButtons(selector, activeMode) {
         document.querySelectorAll(selector).forEach((btn) => {
           const mode = btn.dataset.stockMode || btn.dataset.prodReportMode || 'all';
           btn.classList.toggle('active', mode === activeMode);
         });
-      }
-
-      function buildReceiptText(tx) {
-        const storeName = formatStoreName(store?.name ?? DEFAULT_STORE.name);
-        const addr = String(store?.address ?? '').trim();
-        const lines = [
-          storeName,
-          ...(addr ? [addr] : []),
-          `${tx.id || 'TRX'} • ${tx.time || ''}`,
-          '--------------------------------',
-          ...(tx.items || []).map((i) => `${i.name} (${i.qty}x ${i.label || 'pcs'}) = ${rp(Number(i.qty || 0) * Number(i.price || 0))}`),
-          '--------------------------------',
-          `Metode: ${tx.method || 'Tunai'}`,
-          `Total: ${rp(tx.total)}`,
-          ...(tx.method === 'Tunai' ? [`Bayar: ${rp(tx.cash)}`, `Kembali: ${rp(tx.change)}`] : []),
-        ];
-        return lines.join('\n');
       }
 
       function renderStockAlert() {
@@ -1360,7 +1480,6 @@
           card.classList.add('hidden');
           return;
         }
-
         const parts = [];
         if (outItems.length) parts.push(`Habis (${outItems.length}): ${outItems.map((p) => p.name).join(', ')}`);
         if (lowItems.length) parts.push(`Menipis (${lowItems.length}): ${lowItems.map((p) => `${p.name} (${Number(p.stock || 0)} ${p.unit || 'pcs'})`).join(', ')}`);
@@ -1609,8 +1728,9 @@
         } else if (payMethod === 'QRIS') {
           cashBox?.classList.add('hidden');
           if (payInfoBox) {
-            payInfoBox.innerHTML = store?.qris
-              ? `<div style="font-weight:700;margin-bottom:6px;">Scan QRIS Toko</div><img src="${store.qris}" alt="QRIS Toko" style="max-width:160px;width:100%;border-radius:8px;display:block;" />`
+            const safeQris = sanitizeImageSrc(store?.qris);
+            payInfoBox.innerHTML = safeQris
+              ? `<div style="font-weight:700;margin-bottom:6px;">Scan QRIS Toko</div><img src="${safeQris}" alt="QRIS Toko" style="max-width:160px;width:100%;border-radius:8px;display:block;" />`
               : 'Pembayaran QRIS dipilih. Upload QRIS di menu <strong>Profil Toko</strong> jika ingin menampilkannya.';
             payInfoBox.classList.remove('hidden');
           }
@@ -1661,11 +1781,20 @@
         });
         tbody.querySelectorAll('[data-del-prod]').forEach((btn) => {
           btn.addEventListener('click', () => {
-            products = products.filter((x) => x.id !== btn.dataset.delProd);
-            cart = cart.filter((x) => x.id !== btn.dataset.delProd);
-            save(KEYS.products, products);
-            renderAll();
-            toast('Produk dihapus.');
+            const prodId = btn.dataset.delProd;
+            const prod = products.find((x) => x.id === prodId);
+            openConfirmModal({
+              title: 'Hapus Produk',
+              message: `Hapus "${prod?.name || 'produk ini'}" dari daftar produk?`,
+              okLabel: 'Hapus Produk',
+              onConfirm: () => {
+                products = products.filter((x) => x.id !== prodId);
+                cart = cart.filter((x) => x.id !== prodId);
+                save(KEYS.products, products);
+                renderAll();
+                toast('Produk dihapus.');
+              },
+            });
           });
         });
       }
@@ -1706,47 +1835,31 @@
           btn.addEventListener('click', () => {
             const tx = history.find((x) => x.id === btn.dataset.cancelTx);
             if (!tx || tx.status === 'cancelled') return;
-            tx.status = 'cancelled';
-            (tx.items || []).forEach((it) => {
-              const prod = products.find((p) => p.id === it.id);
-              if (prod) prod.stock = Number(prod.stock || 0) + Number(it.qty || 0) * Number(it.unitQty || 1);
+            openConfirmModal({
+              title: 'Batalkan Transaksi',
+              message: `Batalkan transaksi ${tx.id} (${rp(tx.total)}) dan kembalikan stok otomatis?`,
+              okLabel: 'Batalkan Transaksi',
+              onConfirm: () => {
+                tx.status = 'cancelled';
+                (tx.items || []).forEach((it) => {
+                  const prod = products.find((p) => p.id === it.id);
+                  if (prod) prod.stock = Number(prod.stock || 0) + Number(it.qty || 0) * Number(it.unitQty || 1);
+                });
+                save(KEYS.products, products);
+                save(KEYS.history, history);
+                renderAll();
+                toast(`Transaksi ${tx.id} dibatalkan.`);
+              },
             });
-            save(KEYS.products, products);
-            save(KEYS.history, history);
-            renderAll();
-            toast(`Transaksi ${tx.id} dibatalkan.`);
           });
         });
       }
 
-      function syncProdUnitLabels() {
-        const unit = (document.getElementById('prod-unit')?.value || '').trim();
-        const stockRaw = document.getElementById('prod-stock')?.value ?? '';
-        const stock = Math.max(0, Number(stockRaw || 0));
-        const grosirQty = Math.max(0, Number(document.getElementById('prod-grosir-qty')?.value || 0));
-        const grosirLabel = (document.getElementById('prod-grosir-label')?.value || '').trim();
-
-        document.querySelectorAll('[data-unit-label]').forEach((el) => {
-          el.textContent = unit || 'satuan';
-        });
-
-        const stockHint = document.getElementById('prod-stock-hint');
-        if (stockHint) {
-          stockHint.textContent = stockRaw === '' ? '' : `Stok aktif: ${stock}${unit ? ' ' + unit : ''}`;
-        }
-
-        const grosirHint = document.getElementById('prod-grosir-hint');
-        if (grosirHint) {
-          const pkgText = grosirLabel ? ` "${grosirLabel}"` : '';
-          grosirHint.textContent = grosirQty > 0
-            ? `1x beli grosir${pkgText} memotong ${grosirQty}${unit ? ' ' + unit : ''} dari stok.`
-            : '';
-        }
-      }
-
       onEvent('prod-unit', 'input', syncProdUnitLabels);
       onEvent('prod-stock', 'input', syncProdUnitLabels);
+      onEvent('prod-price', 'input', syncProdUnitLabels);
       onEvent('prod-grosir-qty', 'input', syncProdUnitLabels);
+      onEvent('prod-grosir-price', 'input', syncProdUnitLabels);
       onEvent('prod-grosir-label', 'input', syncProdUnitLabels);
 
       onEvent('btn-add-kasir', 'click', () => openProdModal(null));
@@ -1823,13 +1936,9 @@
       }
       try {
         const savedHeaderState = localStorage.getItem(HEADER_COLLAPSED_KEY);
-        if (savedHeaderState === '1') {
-          setHeaderCollapsed(true, false);
-        } else if (savedHeaderState === '0') {
-          setHeaderCollapsed(false, false);
-        } else if (isMobileViewport()) {
-          setHeaderCollapsed(true, false);
-        }
+        if (savedHeaderState === '1') setHeaderCollapsed(true, false);
+        else if (savedHeaderState === '0') setHeaderCollapsed(false, false);
+        else if (isMobileViewport()) setHeaderCollapsed(true, false);
       } catch {
         if (isMobileViewport()) setHeaderCollapsed(true, false);
       }
@@ -1839,8 +1948,9 @@
       function renderStoreQrisPreview(src) {
         const preview = document.getElementById('store-qris-preview');
         if (!preview) return;
-        if (src) {
-          preview.innerHTML = `<img src="${src}" alt="QRIS" style="width:100%;height:100%;object-fit:contain;" />`;
+        const safeSrc = sanitizeImageSrc(src);
+        if (safeSrc) {
+          preview.innerHTML = `<img src="${safeSrc}" alt="QRIS" style="width:100%;height:100%;object-fit:contain;" />`;
         } else {
           preview.textContent = 'QRIS';
         }
@@ -1858,7 +1968,7 @@
         if (nameEl) nameEl.value = formatStoreName(store.name || '');
         if (addrEl) addrEl.value = store.address || '';
         if (bankEl) bankEl.value = store.bank || '';
-        pendingQris = store.qris || '';
+        pendingQris = sanitizeImageSrc(store.qris);
         renderStoreQrisPreview(pendingQris);
         document.getElementById('modal-store')?.classList.remove('hidden');
       });
@@ -1866,15 +1976,16 @@
       onEvent('close-modal-store', 'click', closeStoreModal);
       onEvent('cancel-modal-store', 'click', closeStoreModal);
 
-      onEvent('store-qris-file', 'change', (e) => {
+      onEvent('store-qris-file', 'change', async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          pendingQris = String(reader.result || '');
+        try {
+          pendingQris = await resizeImageFile(file, 420, 0.85);
           renderStoreQrisPreview(pendingQris);
-        };
-        reader.readAsDataURL(file);
+          toast('QRIS diperkecil otomatis.');
+        } catch (err) {
+          toast(err?.message || 'Gagal memproses QRIS.');
+        }
         e.target.value = '';
       });
 
@@ -1896,7 +2007,7 @@
           name,
           address: (document.getElementById('store-addr')?.value || '').trim(),
           bank: (document.getElementById('store-bank')?.value || '').trim(),
-          qris: pendingQris,
+          qris: sanitizeImageSrc(pendingQris),
         };
         save(KEYS.store, store);
         closeStoreModal();
@@ -1914,10 +2025,10 @@
           document.getElementById('prod-name')?.focus();
           return;
         }
-        const category = 'Umum';
+        const categoryVal = (document.getElementById('prod-category')?.value || '').trim() || 'Umum';
         const unit = (document.getElementById('prod-unit')?.value || '').trim() || 'pcs';
         const existing = products.find((p) => p.id === id);
-        const sku = (existing && existing.sku) || generateAutoSku(category, name, id);
+        const sku = (existing && existing.sku) || generateAutoSku(categoryVal, name, id);
         const wLabel = (document.getElementById('prod-grosir-label')?.value || '').trim();
         const wQty = Math.max(0, Number(document.getElementById('prod-grosir-qty')?.value || 0));
         const wPrice = Math.max(0, Number(document.getElementById('prod-grosir-price')?.value || 0));
@@ -1925,17 +2036,21 @@
         const price = Math.max(0, Number(document.getElementById('prod-price')?.value || 0));
         const stock = Math.max(0, Number(document.getElementById('prod-stock')?.value || 0));
 
+        if (wQty > 0 && wPrice > 0 && price > 0 && (wPrice / wQty) >= price) {
+          toast('Peringatan: harga grosir per satuan tidak lebih murah dari eceran.');
+        }
+
         const nextProd = {
           id,
           name,
           emoji: (document.getElementById('prod-emoji')?.value || '').trim() || '📦',
           sku,
-          category,
+          category: categoryVal,
           unit,
           cost,
           price,
           stock,
-          photo: pendingPhotoDataUrl,
+          photo: sanitizeImageSrc(pendingPhotoDataUrl),
           wholesale: wQty > 0 && wPrice > 0 ? { label: wLabel || `Paket ${wQty}`, qty: wQty, price: wPrice } : null,
         };
 
@@ -2049,7 +2164,6 @@
           .empty{font-size:12px;color:#64748b;padding:6px 8px;border:1px dashed #cbd5e1;border-radius:6px;}
           .rcpt-foot{text-align:center;margin-top:12px;padding-top:8px;border-top:1px dashed #94a3b8;font-size:11.5px;color:#475569;}
         `;
-
         return { reportHtml, reportStyles, hasAlerts: Boolean(outItems.length || lowItems.length) };
       }
 
@@ -2455,10 +2569,21 @@
       });
 
       onEvent('btn-clear-history', 'click', () => {
-        history = [];
-        save(KEYS.history, history);
-        renderAll();
-        toast('Riwayat dihapus.');
+        if (!history.length) {
+          toast('Riwayat sudah kosong.');
+          return;
+        }
+        openConfirmModal({
+          title: 'Hapus Semua Riwayat',
+          message: `Hapus ${history.length} transaksi dari riwayat? Stok produk tidak akan dikembalikan otomatis.`,
+          okLabel: 'Hapus Riwayat',
+          onConfirm: () => {
+            history = [];
+            save(KEYS.history, history);
+            renderAll();
+            toast('Riwayat dihapus.');
+          },
+        });
       });
 
       onEvent('btn-clear-cart', 'click', () => {
@@ -2644,8 +2769,10 @@
               return;
             }
             pendingRestoreData = {
-              store: hasStore ? data.store : null,
-              products: Array.isArray(data?.products) ? data.products : null,
+              store: hasStore ? { ...data.store, qris: sanitizeImageSrc(data.store.qris) } : null,
+              products: Array.isArray(data?.products)
+                ? data.products.map((p) => ({ ...p, photo: sanitizeImageSrc(p?.photo) }))
+                : null,
               history: Array.isArray(data?.history) ? data.history : null,
             };
 
@@ -2713,6 +2840,11 @@
       };
       onEvent('close-modal-restore', 'click', closeRestoreModal);
       onEvent('cancel-modal-restore', 'click', closeRestoreModal);
+      onEvent('restore-prod-all', 'click', () => document.querySelectorAll('.restore-prod-item').forEach((b) => { b.checked = true; }));
+      onEvent('restore-prod-none', 'click', () => document.querySelectorAll('.restore-prod-item').forEach((b) => { b.checked = false; }));
+      onEvent('restore-hist-all', 'click', () => document.querySelectorAll('.restore-hist-item').forEach((b) => { b.checked = true; }));
+      onEvent('restore-hist-none', 'click', () => document.querySelectorAll('.restore-hist-item').forEach((b) => { b.checked = false; }));
+
       onEvent('btn-confirm-restore', 'click', () => {
         if (!pendingRestoreData) return;
         const useStore = Boolean(document.getElementById('restore-opt-store')?.checked);
@@ -2730,7 +2862,8 @@
         }
         const applied = [];
         if (useStore && pendingRestoreData.store) {
-          store = { ...DEFAULT_STORE, ...store, ...pendingRestoreData.store, qris: pendingRestoreData.store.qris || store.qris || '' };
+          const safeRestoredQris = sanitizeImageSrc(pendingRestoreData.store.qris);
+          store = { ...DEFAULT_STORE, ...store, ...pendingRestoreData.store, qris: safeRestoredQris || store.qris || '' };
           save(KEYS.store, store);
           applied.push('Profil Toko');
         }
@@ -2740,7 +2873,7 @@
             .filter((_, idx) => selectedProdIdxs.has(idx))
             .map((p) => ({
               ...p,
-              photo: p?.photo || (p?.photoOmitted ? prevById.get(p.id)?.photo || '' : ''),
+              photo: sanitizeImageSrc(p?.photo) || (p?.photoOmitted ? sanitizeImageSrc(prevById.get(p.id)?.photo) : ''),
             }));
           cart = [];
           save(KEYS.products, products);
